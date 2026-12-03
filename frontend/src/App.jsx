@@ -64,9 +64,11 @@ export default function App() {
         </Routes>
       </main>
 
-      <footer className="border-t border-[#2C2366] px-4 py-6 text-center text-[13px] leading-relaxed text-[#A9A6D6]">
-        정보영재교수학습프로그램개발 · 인공지능기반 개발실습 팀 프로젝트<br />
-        서울 지하철 1~8호선 공공데이터 기반
+      <footer className="break-keep border-t border-[#2C2366] px-4 py-6 text-center text-[13px] leading-relaxed text-[#A9A6D6]">
+        <span className="block sm:inline">정보영재교수학습프로그램개발</span>
+        <span aria-hidden="true" className="hidden sm:inline"> · </span>
+        <span className="block sm:inline">인공지능기반 개발실습 팀 프로젝트</span>
+        <span className="block">서울 지하철 1~8호선 공공데이터 기반</span>
       </footer>
     </div>
   );

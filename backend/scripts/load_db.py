@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from congestion_level import to_level
 
 load_dotenv()
-BASE_DATE = date(2026, 6, 30)   # 혼잡도 파일의 기준일
+BASE_DATE = date(2026, 9, 30)   # 혼잡도 파일의 기준일
 
 long = pd.read_csv("data/congestion_long.csv", encoding="utf-8-sig")
 

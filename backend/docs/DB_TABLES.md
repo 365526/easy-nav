@@ -1,7 +1,7 @@
 # easy-nav DB 테이블 문서
 
 - DB: PostgreSQL (Supabase)
-- 자료: 서울교통공사_지하철혼잡도정보 (2026-06-30 기준, 공공데이터포털)
+- 자료: 서울교통공사_지하철혼잡도정보 (2026-09-30 기준, 공공데이터포털)
 - 자료: 서울교통공사_빠른하차정보, 서울교통공사_교통약자이용정보(엘리베이터) Open API (AI 안내 도우미의 근거 자료)
 - 적재: `backend/scripts/load_db.py`(혼잡도), `backend/scripts/load_guide.py`(안내 도우미 자료) · 테이블 정의는 `backend/scripts/schema.sql`
 
@@ -70,7 +70,7 @@ erDiagram
 | slot_order | smallint | | 시간 순서 정렬용 번호 (0 ~ 38) |
 | congestion | numeric(5,1) | | 혼잡도 %. 정원 대비 승차 인원이며, 좌석이 모두 찼을 때가 34%. 0보다 큰 값만 저장 |
 | level | smallint | | 5단계 (1 여유 ~ 5 매우 혼잡) |
-| base_date | date | | 자료 기준일 2026-06-30 |
+| base_date | date | | 자료 기준일 2026-09-30 |
 
 - 원본 65,169칸 중 혼잡도가 0인 3,693칸(5.7%)은 넣지 않았습니다. 첫차 전·막차 뒤·종점 방향처럼 그 시간에 열차가 다니지 않는 칸이라, 그대로 두면 "여유"(1단계)로 잘못 보이고 평균을 낮추기 때문입니다.
 - 같은 역·요일·방향·시간대는 한 줄만 있습니다. (station_no, day_type, direction, time_slot 묶음이 유일)
