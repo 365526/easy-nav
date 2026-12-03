@@ -50,15 +50,36 @@ def home():
     return {"service": "easy-nav API", "docs": "/docs"}
 
 
+# 초성 검색: 검색어의 초성 글자(ㄱㄴㄷ…)는 역 이름 글자의 첫 자음과 비교하고, 나머지 글자는 그대로 비교합니다.
+CHOSEONG = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+
+
+def first_consonant(ch):
+    code = ord(ch) - 0xAC00          # 한글 완성형('가'~'힣')이면 첫 자음 번호가 나옵니다.
+    return CHOSEONG[code // 588] if 0 <= code < 11172 else ch
+
+
+def matches_choseong(name, keyword):
+    size = len(keyword)
+    for start in range(len(name) - size + 1):
+        part = name[start:start + size]
+        if all(k == c or (k in CHOSEONG and k == first_consonant(c)) for k, c in zip(keyword, part)):
+            return True
+    return False
+
+
 @app.get("/stations", tags=["역"], summary="역 검색")
 def search_stations(keyword: str = Query(..., min_length=1, description="역 이름 일부. 예: 사당")):
-    """역 이름에 keyword가 들어간 1~8호선 역을 찾습니다."""
+    """역 이름에 keyword가 들어간 1~8호선 역을 찾습니다. 초성(예: ㅅㄷㄹ)이나 섞어 쓴 글자(예: 강ㄴ)도 찾습니다."""
     with db() as conn:
+        if not any(ch in CHOSEONG for ch in keyword):      # 초성이 없으면 예전처럼 DB에서 바로 찾습니다.
+            return conn.execute(
+                "select station_no, line, name from stations"
+                " where name like %s and station_no < 9000 order by name, line limit 20",
+                (f"%{keyword}%",)).fetchall()
         rows = conn.execute(
-            "select station_no, line, name from stations"
-            " where name like %s and station_no < 9000 order by name, line limit 20",
-            (f"%{keyword}%",)).fetchall()
-    return rows
+            "select station_no, line, name from stations where station_no < 9000 order by name, line").fetchall()
+    return [r for r in rows if matches_choseong(r["name"], keyword)][:20]
 
 
 @app.get("/congestion/{station_no}", tags=["혼잡도"], summary="역 하나의 30분 단위 혼잡도")
