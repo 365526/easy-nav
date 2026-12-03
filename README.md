@@ -70,7 +70,7 @@ flowchart LR
 
 | 데이터 | 제공 기관 | 형태 | 기준일 | 출처 |
 |---|---|---|---|---|
-| 지하철혼잡도정보 | 서울교통공사 | CSV | 2026-06-30 | https://www.data.go.kr/data/15071311/fileData.do |
+| 지하철혼잡도정보 | 서울교통공사 | CSV | 2026-09-30 | https://www.data.go.kr/data/15071311/fileData.do |
 | 최단경로이동정보 | 서울교통공사 | Open API | 호출 시점 | https://www.data.go.kr/data/15143842/openapi.do |
 | 빠른하차정보 | 서울교통공사 | Open API | 적재 시점 | https://www.data.go.kr/data/15143840/openapi.do |
 | 교통약자이용정보 (엘리베이터) | 서울교통공사 | Open API | 적재 시점 | https://www.data.go.kr/data/15143843/openapi.do |

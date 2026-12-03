@@ -121,7 +121,7 @@
       "vs_fastest": { "extra_minutes": 0.0, "congestion_down": 0.0, "level_down": 0 },
       "departures": [
         { "shift_minutes": -60, "depart": "07:30", "average": { "congestion": 92.2, "level": 4, "level_name": "혼잡" } },
-        { "shift_minutes": 60, "depart": "09:30", "average": { "congestion": 57.2, "level": 2, "level_name": "보통" } }
+        { "shift_minutes": 60, "depart": "09:30", "average": { "congestion": 62.6, "level": 3, "level_name": "약간 붐빔" } }
       ],
       "legs": [ { "line": "2호선", "from": "신도림", "to": "강남", "minutes": 20, "average": { "congestion": 102.6, "level": 4, "level_name": "혼잡" } } ],
       "segments": [ "… /routes/congestion과 같은 모양" ],
@@ -197,11 +197,11 @@
 
 ```json
 {
-  "rows": 61476, "stations": 282, "base_date": "2026-06-30",
+  "rows": 61476, "stations": 282, "base_date": "2026-09-30",
   "day_types": [
-    { "day_type": "평일", "average": 32.8, "max": 144.6 },
-    { "day_type": "토요일", "average": 31.6, "max": 104.0 },
-    { "day_type": "일요일", "average": 22.4, "max": 81.2 }
+    { "day_type": "평일", "average": 33.9, "max": 146.3 },
+    { "day_type": "토요일", "average": 33.7, "max": 109.8 },
+    { "day_type": "일요일", "average": 23.9, "max": 83.4 }
   ],
   "time_slots": [ { "time_slot": "5시30분", "average": 21.3, "level": 1, "level_name": "여유" }, "… 39개" ],
   "levels": { "day_type": "평일", "time_slot": "8시30분",

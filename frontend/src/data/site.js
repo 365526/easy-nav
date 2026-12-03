@@ -2,8 +2,8 @@
 
 // 1. 실제 데이터 한 장면 (서울교통공사 지하철혼잡도정보, 평일)
 export const DATA_FACT = {
-  value: 144.6,
-  label: "평일 8시 30분 · 2호선 사당역 외선",
+  value: 146.3,
+  label: "평일 18시 00분 · 2호선 방배역 내선",
   note: "이 자료 전체에서 가장 높은 값입니다. 정원의 1.4배 넘게 탄 셈입니다.",
 };
 
@@ -13,11 +13,11 @@ export const DEMO = {
   to: "강남",
   minutes: 27,
   times: [
-    { time: "7:30", value: 92.2 },
-    { time: "8:00", value: 98.3 },
-    { time: "8:30", value: 102.6 },
-    { time: "9:00", value: 91.0 },
-    { time: "9:30", value: 57.2 },
+    { time: "7:30", value: 90.9 },
+    { time: "8:00", value: 108.2 },
+    { time: "8:30", value: 104.5 },
+    { time: "9:00", value: 95.2 },
+    { time: "9:30", value: 62.6 },
   ],
 };
 

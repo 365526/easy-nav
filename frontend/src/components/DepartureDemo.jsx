@@ -49,7 +49,7 @@ export default function DepartureDemo() {
         })}
       </div>
       <p className="text-[14px] text-[#A9A6D6] md:col-span-2">
-        같은 길도 한 시간 늦게 나서면 4단계에서 2단계로 내려갑니다. 평일 평균 통계로 계산한 예시입니다.
+        같은 길도 한 시간 늦게 나서면 4단계에서 3단계로 내려갑니다. 평일 평균 통계로 계산한 예시입니다.
       </p>
     </div>
   );

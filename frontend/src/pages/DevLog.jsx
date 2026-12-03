@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { DEVLOG } from "../data/devlog.js";
 import { ROLES } from "../data/roles.js";
@@ -58,6 +58,10 @@ function RoleBadges() {
   );
 }
 
+// 접어 둔 제목 줄에 보여 줄 역할 표시: 기록 문장에 "○○ 담당자"가 나온 역할만 골라 줄임 이름(short)으로 보입니다.
+//  (개발은 시스템 구현 담당이 기본이라, 문장에 따로 적힌 역할만 표시됩니다.)
+const rolesOf = (entry) => ROLES.filter((r) => entry.items.some((t) => t.includes(`${r.word} 담당자`)));
+
 // 같은 날짜의 기록을 하나로 묶습니다.
 //  devlog.js는 새 기록이 맨 위이므로 날짜는 최신순 그대로 두고,
 //  하루 안에서는 먼저 한 작업이 위에 오도록 순서를 뒤집습니다.
@@ -73,6 +77,17 @@ function groupByDate(list) {
 
 export default function DevLog() {
   const groups = groupByDate(DEVLOG);
+  // 처음에는 가장 최근 기록(devlog.js 맨 위) 하나만 펼쳐 둡니다. 나머지는 제목만 보입니다.
+  const [open, setOpen] = useState(() => new Set(DEVLOG.slice(0, 1).map((e) => e.title)));
+  const allOpen = open.size === DEVLOG.length;
+  const toggle = (title) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(title)) next.delete(title);
+      else next.add(title);
+      return next;
+    });
+  const setAll = (on) => setOpen(on ? new Set(DEVLOG.map((e) => e.title)) : new Set());
   return (
     <div className="flex flex-col gap-8">
       <section>
@@ -83,6 +98,16 @@ export default function DevLog() {
         </p>
         <RoleBadges />
       </section>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[14px] text-[#A9A6D6]">기록 {DEVLOG.length}개 · 제목을 누르면 내용이 펼쳐집니다</p>
+        <button
+          type="button"
+          onClick={() => setAll(!allOpen)}
+          className="min-h-[44px] whitespace-nowrap rounded-full px-4 text-[14px] font-bold text-[#22E5FF] ring-1 ring-[#22E5FF]/50 hover:bg-[#22E5FF]/10"
+        >
+          {allOpen ? "모두 접기" : "모두 펼치기"}
+        </button>
+      </div>
       <ol className="relative flex flex-col gap-10 border-l-2 border-[#2C2366] pl-6">
         {groups.map((group, gi) => {
           const latestDay = gi === 0; // 맨 위 날짜 = 가장 최근에 작업한 날, 그날 마지막 항목 = 최신 기록
@@ -98,31 +123,66 @@ export default function DevLog() {
               <h2 className="text-[15px] font-bold text-[#A9A6D6]">
                 <time dateTime={group.date}>{group.date} ({dayName(group.date)})</time>
               </h2>
-              <ul className="mt-3 flex flex-col gap-6">
-                {group.entries.map((entry, ei) => (
-                  <li key={entry.title}>
-                    <h3 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[20px] font-black">
-                      {entry.title}
-                      {latestDay && ei === group.entries.length - 1 && (
-                        <span className="rounded-full bg-[#FF2E97] px-2.5 py-0.5 text-[13px] font-bold text-[#0A0B1E]">최신</span>
-                      )}
-                      {[].concat(entry.pr ?? []).map((n) => (
-                        <a
-                          key={n}
-                          href={`${REPO}/pull/${n}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[14px] font-bold text-[#22E5FF] underline-offset-4 hover:underline"
+              <ul className="mt-2 flex flex-col gap-2">
+                {group.entries.map((entry, ei) => {
+                  const isOpen = open.has(entry.title);
+                  const panelId = `log-${DEVLOG.indexOf(entry)}`;
+                  return (
+                    <li key={entry.title}>
+                      <h3 className="text-[20px] font-black">
+                        <button
+                          type="button"
+                          onClick={() => toggle(entry.title)}
+                          aria-expanded={isOpen}
+                          aria-controls={panelId}
+                          className="flex min-h-[44px] w-full items-center justify-between gap-3 text-left"
                         >
-                          PR #{n}
-                        </a>
-                      ))}
-                    </h3>
-                    <ul className="mt-2 list-disc pl-5 text-[15px] leading-relaxed text-[#A9A6D6]">
-                      {entry.items.map((item) => <li key={item}><Item text={item} /></li>)}
-                    </ul>
-                  </li>
-                ))}
+                          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            {entry.title}
+                            {rolesOf(entry).map((r) => (
+                              <span
+                                key={r.title}
+                                className="whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-bold"
+                                style={{ color: r.color, boxShadow: `inset 0 0 0 1.5px ${r.color}`, background: `${r.color}1A` }}
+                              >
+                                {r.short}
+                              </span>
+                            ))}
+                            {latestDay && ei === group.entries.length - 1 && (
+                              <span className="rounded-full bg-[#FF2E97] px-2.5 py-0.5 text-[13px] font-bold text-[#0A0B1E]">최신</span>
+                            )}
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className={`shrink-0 text-[18px] text-[#22E5FF] transition-transform ${isOpen ? "rotate-180" : ""}`}
+                          >
+                            ▾
+                          </span>
+                        </button>
+                      </h3>
+                      <div id={panelId} hidden={!isOpen}>
+                        <ul className="list-disc pl-5 text-[15px] leading-relaxed text-[#A9A6D6]">
+                          {entry.items.map((item) => <li key={item}><Item text={item} /></li>)}
+                        </ul>
+                        {[].concat(entry.pr ?? []).length > 0 && (
+                          <p className="mt-2 flex flex-wrap gap-x-4">
+                            {[].concat(entry.pr ?? []).map((n) => (
+                              <a
+                                key={n}
+                                href={`${REPO}/pull/${n}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex min-h-[44px] items-center text-[14px] font-bold text-[#22E5FF] underline-offset-4 hover:underline"
+                              >
+                                PR #{n}
+                              </a>
+                            ))}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </li>
           );
@@ -131,3 +191,4 @@ export default function DevLog() {
     </div>
   );
 }
+
