@@ -30,6 +30,11 @@ def slot_name(minutes):
     return f"{hour_text}시{'30' if minute >= 30 else '00'}분"
 
 
+def has_paths(data):
+    """최단경로 API 응답에 경로가 하나라도 들어 있는지"""
+    return bool((data.get("body") or {}).get("paths"))
+
+
 def fetch_route(conn, start, end, search_dt, exclude=""):
     """최단경로 API로 경로 하나를 받습니다. exclude에 역 이름을 넣으면 그 역을 지나지 않는 경로를 받습니다.
     여러 역은 "사당,노량진"처럼 쉼표로 잇습니다. 같은 조건으로 받은 적이 있으면 DB(route_cache)에 저장해 둔 응답을 씁니다."""
@@ -37,7 +42,7 @@ def fetch_route(conn, start, end, search_dt, exclude=""):
     saved = conn.execute(
         "select response from route_cache where dptre_stn = %s and arvl_stn = %s"
         " and search_dt = %s and search_type = %s and excl_stn = %s", key).fetchone()
-    if saved:
+    if saved and has_paths(saved["response"]):
         return saved["response"]
     params = {
         "serviceKey": os.environ["PUBLIC_DATA_API_KEY"],
@@ -55,6 +60,15 @@ def fetch_route(conn, start, end, search_dt, exclude=""):
         raise HTTPException(502, "최단경로 API에 연결하지 못했습니다.")
     if data.get("header", {}).get("resultCode") != "00":
         raise HTTPException(502, f"최단경로 API 오류: {data.get('header')}")
+    if not has_paths(data):
+        # API가 경로를 비워 돌려주면, 같은 출발·도착(·제외역)으로 받아 둔 가장 최근 정상 응답을 대신 씁니다.
+        spare = conn.execute(
+            "select response from route_cache where dptre_stn = %s and arvl_stn = %s and search_type = %s"
+            " and excl_stn = %s and jsonb_array_length(response->'body'->'paths') > 0"
+            " order by search_dt desc limit 1", (start, end, "duration", exclude)).fetchone()
+        if spare:
+            return spare["response"]
+        raise HTTPException(502, "최단경로 API가 경로를 돌려주지 않았습니다. 잠시 뒤 다시 시도해 주세요.")
     conn.execute(
         "insert into route_cache (dptre_stn, arvl_stn, search_dt, search_type, excl_stn, response)"
         " values (%s, %s, %s, %s, %s, %s) on conflict do nothing", (*key, Jsonb(data)))
