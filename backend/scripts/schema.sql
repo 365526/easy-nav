@@ -56,3 +56,20 @@ create table if not exists guide_docs (
 );
 create index if not exists guide_docs_by_station on guide_docs (station);
 alter table guide_docs enable row level security;
+
+-- 5) 게임 순위표: 게임(coll)마다 한 사람(player_id)의 최고 기록 한 줄만 둡니다. 더 좋은 기록일 때만 서버(backend/main.py)가 고칩니다.
+--    coll은 게임이 쓰는 저장소 이름입니다. (crossy_s2 = CROSSY METRO, scores_s2 = METRO-MAN)
+create table if not exists game_scores (
+  coll        text        not null check (coll in ('crossy_s2', 'scores_s2')),
+  player_id   text        not null,
+  name        text        not null,
+  score       integer     not null check (score >= 0),   -- CROSSY METRO는 지난 역 수, METRO-MAN은 점수
+  level       integer,                                   -- METRO-MAN: 도달한 단계
+  diff        text        check (diff in ('easy', 'normal', 'hard')),   -- METRO-MAN: 빠르기
+  seconds     integer     check (seconds >= 0),          -- CROSSY METRO: 그 역까지 걸린 시간(초). 역 수가 같으면 짧은 쪽이 위
+  at          bigint,                                    -- 게임이 보낸 기록 시각(1970년부터의 밀리초)
+  updated_at  timestamptz not null default now(),
+  primary key (coll, player_id)
+);
+create index if not exists game_scores_rank on game_scores (coll, score desc, seconds);
+alter table game_scores enable row level security;

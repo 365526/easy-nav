@@ -1,4 +1,4 @@
-"""easy-nav 서버: 역 검색, 혼잡도 조회, 경로 혼잡도 계산, 경로 추천, 분석용 API, 안내 도우미 (워크북 4~6, 7-1, 8, 9, 10)"""
+"""easy-nav 서버: 역 검색, 혼잡도 조회, 경로 혼잡도 계산, 경로 추천, 분석용 API, 안내 도우미, 게임 순위표 (워크북 4~6, 7-1, 8, 9, 10)"""
 import os
 from datetime import datetime
 from typing import Literal
@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field
 
+from game_scores import max_metro_score, min_crossy_seconds, nick_problem
 from guide import ask as guide_ask, guide_route, search as guide_search
 from route_logic import MAX_EXTRA_MINUTES, avoid_candidates, describe_route, fetch_route, level_info, no_data_entry, rank_routes
 from terms import ask_terms, terms_info
@@ -297,3 +298,89 @@ def ask_terms_api(question: str = Query(..., min_length=1, max_length=100, descr
 def terms_info_api():
     """data/terms.txt를 조항으로 잘 나눴는지 확인합니다. 조항 수, 처음·마지막 조항, 빠진 조항 번호를 돌려줍니다."""
     return terms_info()
+
+
+# 게임 순위표: 저장소 이름(coll)은 게임 파일의 RANK_COLL과 같습니다. 사람(id)마다 최고 기록 한 줄만 남깁니다.
+CROSSY, METRO_MAN = "crossy_s2", "scores_s2"
+SAVE_GAP_SECONDS = 5             # 같은 사람이 이 시간 안에 다시 저장하면 429
+
+
+def check_coll(coll):
+    if coll not in (CROSSY, METRO_MAN):
+        raise HTTPException(404, "없는 순위표입니다.")
+
+
+def game_row(coll, row, me):
+    """DB 한 줄을 게임이 쓰는 모양으로 바꿉니다. (CROSSY METRO는 st·time, METRO-MAN은 score·level·diff)
+    player_id를 알면 남의 기록을 고칠 수 있으므로 내보내지 않고, 내 줄인지(is_me)만 알려 줍니다."""
+    shape = {"is_me": row["player_id"] == me, "name": row["name"], "at": row["at"]}
+    if coll == CROSSY:
+        return {**shape, "st": row["score"], "time": row["seconds"]}
+    return {**shape, "score": row["score"], "level": row["level"], "diff": row["diff"]}
+
+
+class GameScore(BaseModel):
+    """게임이 보내는 기록. METRO-MAN은 score·level·diff, CROSSY METRO는 st(지난 역 수)·time(초)을 보냅니다."""
+    id: str = Field(..., pattern=r"^[A-Za-z0-9_\-]{1,64}$")
+    name: str = Field(..., max_length=40)
+    score: int | None = Field(None, ge=0, le=100_000_000, strict=True)
+    level: int | None = Field(None, ge=1, le=1000, strict=True)
+    diff: Literal["easy", "normal", "hard"] | None = None
+    st: int | None = Field(None, ge=1, le=10_000, strict=True)
+    time: int | None = Field(None, ge=0, le=86_400, strict=True)
+    at: int | None = Field(None, ge=0, le=10**13, strict=True)
+
+
+@app.get("/api/{coll}", tags=["게임 순위표"], summary="게임 순위표 보기")
+def game_board(coll: str, limit: int = Query(10, ge=1, le=100),
+               me: str = Query("", max_length=64, description="내 id. 보내면 내 줄의 is_me가 true")):
+    """점수가 높은 순으로 돌려줍니다. coll은 crossy_s2(CROSSY METRO), scores_s2(METRO-MAN)만 됩니다.
+    CROSSY METRO는 지난 역 수가 같으면 더 빨리 간 사람이 위입니다."""
+    check_coll(coll)
+    with db() as conn:
+        rows = conn.execute(
+            "select * from game_scores where coll = %s order by score desc, seconds, updated_at limit %s",
+            (coll, limit)).fetchall()
+    return [game_row(coll, r, me) for r in rows]
+
+
+@app.post("/api/{coll}", tags=["게임 순위표"], summary="게임 기록 남기기 (최고 기록만)")
+def save_game_score(coll: str, body: GameScore):
+    """예전 기록보다 좋을 때만 저장합니다. saved는 저장했는지, best는 저장된 내 최고 기록입니다.
+    닉네임이 규칙에 맞지 않거나 단계에 비해 점수가 너무 높으면 400, 같은 사람이 짧은 시간에 다시 저장하면 429 오류입니다."""
+    check_coll(coll)
+    name = body.name.strip()
+    problem = nick_problem(name)
+    if problem:
+        raise HTTPException(400, problem)
+    if coll == CROSSY:
+        score, level, diff, seconds = body.st, None, None, body.time
+        missing = score is None or seconds is None
+        too_good = not missing and seconds < min_crossy_seconds(score)
+    else:
+        score, level, diff, seconds = body.score, body.level, body.diff, None
+        missing = score is None or level is None
+        too_good = not missing and score > max_metro_score(level)
+    if missing:
+        raise HTTPException(422, "기록에 빠진 값이 있어요.")
+    if too_good:
+        raise HTTPException(400, "나올 수 없는 기록이에요.")
+
+    new = {"coll": coll, "id": body.id, "name": name, "score": score, "level": level, "diff": diff,
+           "seconds": seconds, "at": body.at, "gap": SAVE_GAP_SECONDS}
+    better = "(excluded.score > g.score or (excluded.score = g.score and excluded.seconds < g.seconds))"
+    with db() as conn:
+        saved = conn.execute(
+            f"""insert into game_scores as g (coll, player_id, name, score, level, diff, seconds, at)
+                values (%(coll)s, %(id)s, %(name)s, %(score)s, %(level)s, %(diff)s, %(seconds)s, %(at)s)
+                on conflict (coll, player_id) do update
+                  set name = excluded.name, score = excluded.score, level = excluded.level, diff = excluded.diff,
+                      seconds = excluded.seconds, at = excluded.at, updated_at = now()
+                  where {better} and g.updated_at < now() - make_interval(secs => %(gap)s)
+                returning *""", new).fetchone()
+        if saved:
+            return {"saved": True, "best": game_row(coll, saved, body.id)}
+        old = conn.execute("select * from game_scores where coll = %(coll)s and player_id = %(id)s", new).fetchone()
+    if score > old["score"] or (score == old["score"] and seconds is not None and seconds < old["seconds"]):
+        raise HTTPException(429, "방금 저장했어요. 잠시 뒤 다시 남겨 주세요.")
+    return {"saved": False, "best": game_row(coll, old, body.id)}
