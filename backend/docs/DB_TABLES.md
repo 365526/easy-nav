@@ -46,9 +46,20 @@ erDiagram
         date base_date "자료 기준일"
         timestamptz loaded_at "적재 시각"
     }
+    game_scores {
+        text coll PK "순위표 이름"
+        text player_id PK "게임이 기기마다 만든 번호"
+        text name "닉네임"
+        integer score "점수 또는 지난 역 수"
+        integer level "단계"
+        text diff "easy, normal, hard"
+        integer seconds "걸린 시간(초)"
+        bigint at "기록 시각(밀리초)"
+        timestamptz updated_at "저장 시각"
+    }
 ```
 
-역 하나(stations)에 혼잡도 여러 줄(congestion_stats)이 붙는 1 : N 관계입니다. route_cache는 외부 API 응답을 저장하는 표, guide_docs는 안내 도우미의 근거 자료 표라 다른 표와 연결하지 않습니다.
+역 하나(stations)에 혼잡도 여러 줄(congestion_stats)이 붙는 1 : N 관계입니다. route_cache는 외부 API 응답을 저장하는 표, guide_docs는 안내 도우미의 근거 자료 표, game_scores는 게임 순위표라 다른 표와 연결하지 않습니다.
 
 ## stations · 역 (282줄)
 
@@ -108,6 +119,23 @@ erDiagram
 - 역 이름으로 찾는 질의가 많아 station에 색인을 둡니다.
 - 엘리베이터 가동 상태는 5분마다 바뀌는 값이라 문장에 넣지 않습니다.
 
+## game_scores · 게임 순위표
+
+| 컬럼 | 형식 | 키 | 설명 |
+|---|---|---|---|
+| coll | text | 기본키 | 순위표 이름: crossy_s2(CROSSY METRO), scores_s2(METRO-MAN). 이 둘만 들어갑니다 |
+| player_id | text | 기본키 | 게임이 기기마다 만든 번호 |
+| name | text | | 닉네임 |
+| score | integer | | METRO-MAN은 점수, CROSSY METRO는 지난 역 수 |
+| level | integer | | METRO-MAN에서 도달한 단계 (CROSSY METRO는 빈칸) |
+| diff | text | | METRO-MAN의 빠르기: easy, normal, hard (CROSSY METRO는 빈칸) |
+| seconds | integer | | CROSSY METRO에서 그 역까지 걸린 시간(초). 역 수가 같을 때 순위를 가릅니다 (METRO-MAN은 빈칸) |
+| at | bigint | | 게임이 보낸 기록 시각 (1970년부터의 밀리초) |
+| updated_at | timestamptz | | 서버가 저장한 시각 |
+
+- (coll, player_id)가 기본키라 게임마다 한 사람은 한 줄이고, 더 좋은 기록일 때만 고칩니다.
+- 순위를 찾는 질의에 맞춰 (coll, score, seconds)에 색인을 둡니다.
+
 ## 혼잡도 5단계 기준
 
 | 단계 | 이름 | 혼잡도 |
@@ -120,5 +148,5 @@ erDiagram
 
 ## 보안
 
-- 네 표 모두 Row Level Security를 켜서 Supabase 공개 주소(anon 키)로는 읽고 쓸 수 없습니다. 서버는 `DATABASE_URL`로 직접 접속합니다.
+- 다섯 표 모두 Row Level Security를 켜서 Supabase 공개 주소(anon 키)로는 읽고 쓸 수 없습니다. 서버는 `DATABASE_URL`로 직접 접속합니다.
 - 접속 주소와 비밀번호는 `backend/.env`와 Render 환경 변수에만 둡니다.
