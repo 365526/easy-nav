@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { NavLink, Route, Routes } from "react-router-dom";
+import { API_URL } from "./api.jsx";
 import Home from "./pages/Home.jsx";
 import About from "./pages/About.jsx";
 import RouteFinder from "./pages/RouteFinder.jsx";
@@ -18,6 +20,11 @@ const TABS = [
 ];
 
 export default function App() {
+  // 사이트에 들어오면 잠들어 있을 수 있는 서버를 미리 한 번 불러 깨웁니다. 실패해도 화면에는 영향이 없습니다.
+  useEffect(() => {
+    fetch(`${API_URL}/`).catch(() => {});
+  }, []);
+
   return (
     <div className="min-h-screen bg-[#0A0B1E] text-[#F2F4FF]">
       <header className="sticky top-0 z-20 border-b border-[#2C2366] bg-[#0A0B1E]/90 backdrop-blur">
