@@ -21,7 +21,9 @@ function CoverageNote({ c }) {
 // 빠른 길과 편한 길을 한 줄로 비교합니다. 비교할 수 없는 경우에는 그 이유를 그대로 알립니다.
 function Summary({ ranked, fastest, comfiest }) {
   const unscored = ranked.filter((c) => !c.average);
-  if (fastest.key !== comfiest.key) {
+  // 빠른 길보다 평균 혼잡도가 낮은 길 (편한 길의 조건에 맞지 않는 길도 들어 있음)
+  const calmer = ranked.filter((c) => c.average && c.average.congestion < fastest.average.congestion);
+  if (comfiest && fastest.key !== comfiest.key) {
     const extra = comfiest.total_minutes - fastest.total_minutes;
     const down = fastest.average.level - comfiest.average.level;
     // 시간도 단계도 같으면 "+0분 · 단계 같음" 대신 문장으로 알립니다(9-1 점검: 노원 → 이수).
@@ -63,7 +65,23 @@ function Summary({ ranked, fastest, comfiest }) {
     );
   }
   let message;
-  if (unscored.length > 0) {
+  if (calmer.length > 0 && calmer.every((c) => c.too_many_transfers)) {
+    message = (
+      <>
+        환승 2회 이내로 덜 붐비는 길은 없습니다.
+        <br />
+        아래에서 출발 시각을 바꿔 보세요.
+      </>
+    );
+  } else if (calmer.length > 0) {
+    message = (
+      <>
+        평균 혼잡도가 더 낮은 길이 있지만
+        <br />
+        빠른 길보다 더 붐비는 구간을 지납니다.
+      </>
+    );
+  } else if (unscored.length > 0) {
     const other = unscored[0];
     message = (
       <>
@@ -109,12 +127,18 @@ function RouteCard({ c, rank, selected, onSelect, departAt }) {
       }`}
     >
       <span className="flex flex-wrap items-center gap-2">
-        {rank === 1 && c.average && <span className="rounded-md bg-[#22E5FF] px-2 py-0.5 text-[13px] font-black text-[#0A0B1E]">추천</span>}
+        {rank === 1 && c.average && !c.too_many_transfers && <span className="rounded-md bg-[#22E5FF] px-2 py-0.5 text-[13px] font-black text-[#0A0B1E]">추천</span>}
         {c.tags.map((t) => (
           <span key={t} className="rounded-md border px-2 py-0.5 text-[13px] font-bold" style={{ borderColor: t === "빠른 길" ? "#FF2E97" : "#39FFB0" }}>
             {t}
           </span>
         ))}
+        {rank === 1 && c.fewer_transfers > 0 && (
+          <span className="rounded-md border border-[#22E5FF] px-2 py-0.5 text-[13px] font-bold">빠른 길보다 환승 {c.fewer_transfers}회 적음</span>
+        )}
+        {c.too_many_transfers && (
+          <span className="rounded-md border border-[#4A3F99] px-2 py-0.5 text-[13px] font-bold text-[#A9A6D6]">환승이 많아 참고용</span>
+        )}
         {c.avoid && <span className="text-[13px] text-[#A9A6D6]">{objectJosa(c.avoid.replaceAll(",", "·"))} 피한 길</span>}
       </span>
       <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -266,7 +290,7 @@ export default function RouteResult({ data, timeWeight }) {
   const [picked, setPicked] = useState(null);
   const selected = ranked.find((c) => c.key === picked) || ranked[0];
   const fastest = ranked.find((c) => c.tags.includes("빠른 길")) || ranked[0];
-  const comfiest = ranked.find((c) => c.tags.includes("편한 길")) || ranked[0];
+  const comfiest = ranked.find((c) => c.tags.includes("편한 길")) || null; // 조건에 맞는 길이 없으면 null
   const departAt = String(data.depart_time).slice(11, 16);
 
   return (
