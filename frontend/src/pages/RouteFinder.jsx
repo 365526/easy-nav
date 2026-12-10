@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Phrases from "../components/Phrases.jsx";
 import { useApi, LoadState } from "../api.jsx";
@@ -21,6 +21,9 @@ export default function RouteFinder() {
   const [form, setForm] = useState(asked);
   const [comfort, setComfort] = useState(50); // 0 빠르게 ~ 100 편하게
   const [showMap, setShowMap] = useState(false); // 노선도에서 고르기 열림
+  // Enter로 역을 고르면 다음 칸으로 넘어갑니다: 출발역 → 도착역 → 출발 시각
+  const toRef = useRef(null);
+  const timeRef = useRef(null);
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
 
   const ready = asked.from && asked.to;
@@ -54,7 +57,7 @@ export default function RouteFinder() {
 
       <form onSubmit={submit} className="flex flex-col gap-6 rounded-2xl border border-[#2C2366] bg-[#120E2E] p-5 md:p-6">
         <div className="grid items-end gap-3 md:grid-cols-[1fr_48px_1fr]">
-          <StationInput id="from" label="출발역" value={form.from} onChange={set("from")} placeholder="역 이름 (예: 신도림, ㅅㄷㄹ)" />
+          <StationInput id="from" label="출발역" value={form.from} onChange={set("from")} onPicked={() => toRef.current?.focusClosed()} placeholder="역 이름 (예: 신도림, ㅅㄷㄹ)" />
           <button
             type="button"
             aria-label="출발역과 도착역 바꾸기"
@@ -63,7 +66,7 @@ export default function RouteFinder() {
           >
             ⇄
           </button>
-          <StationInput id="to" label="도착역" value={form.to} onChange={set("to")} placeholder="역 이름 (예: 강남, ㄱㄴ)" />
+          <StationInput id="to" label="도착역" value={form.to} onChange={set("to")} onPicked={() => timeRef.current?.focus()} ref={toRef} placeholder="역 이름 (예: 강남, ㄱㄴ)" />
         </div>
 
         <button
@@ -105,6 +108,8 @@ export default function RouteFinder() {
           <label className="flex flex-col gap-2">
             <span className="text-[15px] font-bold">출발 시각</span>
             <input
+              ref={timeRef}
+              onKeyDown={(e) => e.key === "Enter" && e.repeat && e.preventDefault()} // Enter를 길게 눌러 여기까지 넘어와도 제출되지 않게
               type="time"
               value={form.time}
               onChange={(e) => set("time")(e.target.value)}

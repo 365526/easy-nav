@@ -41,21 +41,53 @@ export function addMinutes(clock, minutes) {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
+// 환승 벌점과 기준 (backend의 route_logic.py와 같은 값)
+const TRANSFER_PENALTY = 4; // 환승 1회당 더하는 분
+const REPEAT_LINE_PENALTY = 3; // 이미 탄 노선에 다시 탈 때 1회당 더하는 분
+const TOO_MANY_TRANSFERS = 3; // 환승이 이 횟수 이상이면 참고용 (가장 빠른 길은 예외)
+
+// 유효 소요 시간 = 소요 시간 + 환승 벌점 + 같은 노선에 다시 타는 벌점
+export function effectiveMinutes(c) {
+  const repeats = c.lines.length - new Set(c.lines).size;
+  return c.total_minutes + TRANSFER_PENALTY * c.transfers + REPEAT_LINE_PENALTY * repeats;
+}
+
+// 추천 1위가 환승이 적은 덕분에 빠른 길을 앞질렀으면 몇 회 적은지, 아니면 0을 돌려줍니다.
+// 환승 벌점을 빼고 같은 슬라이더 위치에서 다시 매긴 점수로는 빠른 길이 앞서거나 같을 때만 '환승 덕분'으로 봅니다.
+function fewerTransfers(withScore, timeWeight) {
+  const top = withScore[0];
+  const fastest = withScore.find((c) => c.tags.includes("빠른 길"));
+  if (!fastest || top === fastest || top.too_many_transfers) return 0;
+  const fewer = fastest.transfers - top.transfers;
+  if (fewer <= 0 || top.score >= fastest.score) return 0;
+  const bestMinutes = Math.min(...withScore.map((c) => c.total_minutes));
+  const bestCongestion = Math.min(...withScore.map((c) => c.average.congestion));
+  const plain = (c) => timeWeight * (c.total_minutes / bestMinutes) + (1 - timeWeight) * (c.average.congestion / bestCongestion);
+  return plain(fastest) <= plain(top) ? fewer : 0;
+}
+
 // 슬라이더를 움직일 때 서버에 다시 묻지 않고 화면에서 점수를 다시 매깁니다.
 // 서버(route_logic.py의 rank_routes)와 같은 식입니다.
-//   점수 = 시간 가중치 × (소요 시간 ÷ 가장 짧은 소요 시간) + (1 − 시간 가중치) × (평균 혼잡도 ÷ 가장 낮은 평균 혼잡도)
+//   점수 = 시간 가중치 × (유효 소요 시간 ÷ 가장 짧은 유효 소요 시간) + (1 − 시간 가중치) × (평균 혼잡도 ÷ 가장 낮은 평균 혼잡도)
+// 환승 3회 이상인 후보는 점수와 상관없이 뒤로 보내고(빠른 길은 예외),
 // 혼잡도 자료가 없는 후보(average: null)는 점수를 매기지 않고 맨 뒤에 둡니다.
 export function rerank(candidates, timeWeight) {
-  const scored = candidates.filter((c) => c.average);
-  const unscored = candidates.filter((c) => !c.average);
-  const bestMinutes = Math.min(...scored.map((c) => c.total_minutes));
+  const all = candidates.map((c) => ({
+    ...c,
+    key: c.avoid ?? "fastest",
+    score: null,
+    too_many_transfers: c.transfers >= TOO_MANY_TRANSFERS && !c.tags.includes("빠른 길"),
+  }));
+  const scored = all.filter((c) => c.average);
+  const unscored = all.filter((c) => !c.average); // 서버가 이미 순서를 정해 둔 그대로 둡니다.
+  const bestMinutes = Math.min(...scored.map(effectiveMinutes));
   const bestCongestion = Math.min(...scored.map((c) => c.average.congestion));
   const withScore = scored
     .map((c) => ({
       ...c,
-      key: c.avoid ?? "fastest",
-      score: timeWeight * (c.total_minutes / bestMinutes) + (1 - timeWeight) * (c.average.congestion / bestCongestion),
+      score: timeWeight * (effectiveMinutes(c) / bestMinutes) + (1 - timeWeight) * (c.average.congestion / bestCongestion),
     }))
-    .sort((a, b) => a.score - b.score);
-  return [...withScore, ...unscored.map((c) => ({ ...c, key: c.avoid ?? "fastest", score: null }))];
+    .sort((a, b) => a.too_many_transfers - b.too_many_transfers || a.score - b.score);
+  if (withScore.length > 0) withScore[0].fewer_transfers = fewerTransfers(withScore, timeWeight);
+  return [...withScore, ...unscored];
 }

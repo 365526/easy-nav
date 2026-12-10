@@ -16,6 +16,12 @@ SPECIAL = {("2호선", 211, "외선"): 9001}
 SHIFTS = (-60, -30, 0, 30, 60)
 # 돌아가는 길이 빠른 길보다 이만큼(분) 넘게 더 걸리면 후보에서 뺍니다.
 MAX_EXTRA_MINUTES = 25
+# 환승 벌점(분): 갈아탈 때마다, 그리고 이미 탄 노선에 다시 탈 때마다 소요 시간에 더해 점수를 매깁니다.
+# 바꿀 때는 화면(routeUtils.js)의 값도 함께 바꿉니다.
+TRANSFER_PENALTY = 4
+REPEAT_LINE_PENALTY = 3
+# 환승이 이 횟수 이상이면 참고용으로만 보여 줍니다. (가장 빠른 길은 예외)
+TOO_MANY_TRANSFERS = 3
 
 
 def level_info(percent):
@@ -215,18 +221,42 @@ def no_data_entry(described):
     return None
 
 
+def effective_minutes(c):
+    """유효 소요 시간 = 소요 시간 + 환승 1회당 4분 + 이미 탄 노선에 다시 타면 1회당 3분
+    예: 2호선 → 4호선 → 2호선은 환승 2회(8분)에 2호선을 다시 타므로(3분) 11분을 더합니다."""
+    repeats = len(c["lines"]) - len(set(c["lines"]))
+    return c["total_minutes"] + TRANSFER_PENALTY * c["transfers"] + REPEAT_LINE_PENALTY * repeats
+
+
+def find_comfiest(scored, fastest):
+    """편한 길: 빠른 길보다 평균 혼잡도가 낮고 가장 붐비는 구간의 단계가 높지 않은 후보 중 평균 혼잡도가 가장 낮은 길.
+    환승 0~1회에서 먼저 찾고, 없으면 2회까지 넓힙니다. 그래도 없으면 None"""
+    better = [c for c in scored
+              if c["average"]["congestion"] < fastest["average"]["congestion"]
+              and c["worst"]["level"] <= fastest["worst"]["level"]]
+    for max_transfers in (1, 2):
+        found = [c for c in better if c["transfers"] <= max_transfers]
+        if found:
+            return min(found, key=lambda c: (c["average"]["congestion"], c["total_minutes"]))
+    return None
+
+
 def rank_routes(candidates, time_weight):
-    """혼잡도를 아는 후보끼리 점수를 매깁니다. 시간과 평균 혼잡도를 각각 가장 좋은 후보의 몇 배인지로 바꾼 뒤
+    """혼잡도를 아는 후보끼리 점수를 매깁니다. 유효 소요 시간과 평균 혼잡도를 각각 가장 좋은 후보의 몇 배인지로 바꾼 뒤
     점수 = 시간 가중치 × 시간 배수 + (1 − 시간 가중치) × 혼잡도 배수. 점수가 낮을수록 좋습니다.
+    환승이 3회 이상인 후보(too_many_transfers)는 점수와 상관없이 뒤로 보내고(빠른 길은 예외),
     혼잡도 자료가 없는 후보는 점수 없이(score: None) 맨 뒤에 둡니다."""
     scored = [c for c in candidates if c["average"]]
     unscored = [c for c in candidates if not c["average"]]
     fastest = min(scored, key=lambda c: (c["total_minutes"], c["average"]["congestion"]))
-    comfiest = min(scored, key=lambda c: (c["average"]["congestion"], c["total_minutes"]))
+    for c in candidates:
+        c["too_many_transfers"] = c["transfers"] >= TOO_MANY_TRANSFERS and c is not fastest
+    comfiest = find_comfiest(scored, fastest)
     best_minutes = fastest["total_minutes"]
-    best_congestion = comfiest["average"]["congestion"]
+    best_effective = min(effective_minutes(c) for c in scored)
+    best_congestion = min(c["average"]["congestion"] for c in scored)
     for c in scored:
-        c["score"] = round(time_weight * c["total_minutes"] / best_minutes
+        c["score"] = round(time_weight * effective_minutes(c) / best_effective
                            + (1 - time_weight) * c["average"]["congestion"] / best_congestion, 3)
         c["tags"] = [tag for tag, who in (("빠른 길", fastest), ("편한 길", comfiest)) if c is who]
         c["vs_fastest"] = {
@@ -239,7 +269,8 @@ def rank_routes(candidates, time_weight):
         c["tags"] = []
         c["vs_fastest"] = {"extra_minutes": round(c["total_minutes"] - best_minutes, 1),
                            "congestion_down": None, "level_down": None}
-    ranked = sorted(scored, key=lambda c: c["score"]) + sorted(unscored, key=lambda c: c["total_minutes"])
+    ranked = (sorted(scored, key=lambda c: (c["too_many_transfers"], c["score"]))
+              + sorted(unscored, key=lambda c: (c["too_many_transfers"], c["total_minutes"])))
     for i, c in enumerate(ranked):
         c["rank"] = i + 1
     return ranked
