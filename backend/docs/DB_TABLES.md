@@ -47,12 +47,12 @@ erDiagram
         timestamptz loaded_at "적재 시각"
     }
     game_scores {
-        text coll PK "순위표 이름"
+        text coll PK "순위표 이름 (METRO-MAN 시즌 3은 난이도 포함)"
         text player_id PK "게임이 기기마다 만든 번호"
         text name "닉네임"
         integer score "점수 또는 지난 역 수"
         integer level "단계"
-        text diff "easy, normal, hard"
+        text diff "난이도: easy, normal, hard"
         integer seconds "걸린 시간(초)"
         bigint at "기록 시각(밀리초)"
         timestamptz updated_at "저장 시각"
@@ -130,17 +130,19 @@ erDiagram
 
 | 컬럼 | 형식 | 키 | 설명 |
 |---|---|---|---|
-| coll | text | 기본키 | 순위표 이름: crossy_s2(CROSSY METRO), scores_s2(METRO-MAN). 이 둘만 들어갑니다 |
+| coll | text | 기본키 | 순위표 이름: crossy_s2(CROSSY METRO), scores_s3_easy · scores_s3_normal · scores_s3_hard(METRO-MAN 시즌 3, 난이도별), scores_s2(METRO-MAN 지난 시즌, 난이도 섞임). 이 다섯만 들어갑니다 |
 | player_id | text | 기본키 | 게임이 기기마다 만든 번호 |
 | name | text | | 닉네임 |
 | score | integer | | METRO-MAN은 점수, CROSSY METRO는 지난 역 수 |
 | level | integer | | METRO-MAN에서 도달한 단계 (CROSSY METRO는 빈칸) |
-| diff | text | | METRO-MAN의 빠르기: easy, normal, hard (CROSSY METRO는 빈칸) |
+| diff | text | | METRO-MAN의 난이도(열차 빠르기): easy, normal, hard. 시즌 3은 coll의 난이도와 같아야 합니다 (CROSSY METRO는 빈칸) |
 | seconds | integer | | CROSSY METRO에서 그 역까지 걸린 시간(초). 역 수가 같을 때 순위를 가릅니다 (METRO-MAN은 빈칸) |
 | at | bigint | | 게임이 보낸 기록 시각 (1970년부터의 밀리초) |
 | updated_at | timestamptz | | 서버가 저장한 시각 |
 
-- (coll, player_id)가 기본키라 게임마다 한 사람은 한 줄이고, 더 좋은 기록일 때만 고칩니다.
+- (coll, player_id)가 기본키라 순위표마다 한 사람은 한 줄이고, 더 좋은 기록일 때만 고칩니다.
+- METRO-MAN 시즌 3은 난이도를 coll에 붙여(scores_s3_hard) 난이도마다 순위표를 나눕니다. 기본키를 바꾸지 않아 한 사람이 난이도마다 한 줄씩 가집니다. API는 `/api/scores_s3?diff=hard`처럼 난이도를 따로 받고, 난이도가 없는 순위표는 diff를 `all`로 받습니다.
+- 지난 시즌(scores_s2) 줄은 지우지 않고 그대로 둡니다.
 - 순위를 찾는 질의에 맞춰 (coll, score, seconds)에 색인을 둡니다.
 
 ## feedback · 받은 의견

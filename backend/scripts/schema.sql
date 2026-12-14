@@ -60,7 +60,7 @@ alter table guide_docs enable row level security;
 -- 5) 게임 순위표: 게임(coll)마다 한 사람(player_id)의 최고 기록 한 줄만 둡니다. 더 좋은 기록일 때만 서버(backend/main.py)가 고칩니다.
 --    coll은 게임이 쓰는 저장소 이름입니다. (crossy_s2 = CROSSY METRO, scores_s2 = METRO-MAN)
 create table if not exists game_scores (
-  coll        text        not null check (coll in ('crossy_s2', 'scores_s2')),
+  coll        text        not null,                      -- 허용하는 이름은 아래 game_scores_coll_check
   player_id   text        not null,
   name        text        not null,
   score       integer     not null check (score >= 0),   -- CROSSY METRO는 지난 역 수, METRO-MAN은 점수
@@ -73,6 +73,16 @@ create table if not exists game_scores (
 );
 create index if not exists game_scores_rank on game_scores (coll, score desc, seconds);
 alter table game_scores enable row level security;
+-- 순위표 이름: crossy_s2(CROSSY METRO), scores_s2(METRO-MAN 지난 시즌, 난이도 섞임),
+--   scores_s3_easy · scores_s3_normal · scores_s3_hard(METRO-MAN 시즌 3, 난이도별). 기본키는 그대로라 한 사람이 난이도마다 한 줄입니다.
+--   이미 만든 DB에도 그대로 실행할 수 있게 지우고 다시 만듭니다.
+alter table game_scores drop constraint if exists game_scores_coll_check;
+alter table game_scores add constraint game_scores_coll_check
+  check (coll in ('crossy_s2', 'scores_s2', 'scores_s3_easy', 'scores_s3_normal', 'scores_s3_hard'));
+-- 시즌 3 줄은 순위표 이름의 난이도와 diff 칸이 같아야 합니다. (예: scores_s3_hard ↔ hard)
+alter table game_scores drop constraint if exists game_scores_s3_diff_check;
+alter table game_scores add constraint game_scores_s3_diff_check
+  check (coll not like 'scores\_s3\_%' or coll = 'scores_s3_' || diff);
 
 -- 6) 의견 받기: 사이트의 의견 폼에서 보낸 내용을 서버(backend/main.py의 POST /api/feedback)가 저장합니다.
 --    이름·연락처·IP·기기 번호 같은 개인 정보는 넣지 않습니다. 읽기는 Supabase 화면에서만 합니다.

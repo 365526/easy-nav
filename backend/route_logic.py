@@ -53,6 +53,12 @@ def saved_route(conn, start, end, search_type, exclude):
         " order by (search_type = %s) desc, created_at desc limit 1", (start, end, exclude, search_type)).fetchone()
 
 
+def use_saved(old):
+    """저장해 둔 응답을 대신 쓸 모양으로: 쓰는 쪽은 ["body"]만 넘겨받으므로 fallback_from 표시도 body 안에 둡니다.
+    (화면으로는 내보내지 않고, 시각 옮기기(time_shift)와 fallback 표시에만 씀)"""
+    return {**old["response"], "body": {**old["response"]["body"], "fallback_from": old["search_dt"]}}
+
+
 def time_shift(route, depart_time):
     """저장된 경로로 대신 보여 줄 때(fallback_from), 그 경로의 열차 시각을 사용자가 고른 출발 시각으로 옮길 분 수.
     예: 08:30에 받아 둔 경로를 21:30 출발로 보면 +780분. 실시간 응답이면 0"""
@@ -65,8 +71,9 @@ def time_shift(route, depart_time):
 def fetch_route(conn, start, end, search_dt, exclude=""):
     """최단경로 API로 경로 하나를 받습니다. exclude에 역 이름을 넣으면 그 역을 지나지 않는 경로를 받습니다.
     여러 역은 "사당,노량진"처럼 쉼표로 잇습니다. 같은 조건으로 받은 적이 있으면 DB(route_cache)에 저장해 둔 응답을 씁니다.
-    외부 API가 실패하면 같은 출발·도착역으로 저장해 둔 가장 최근 응답을 쓰고 body에 fallback_from(그 응답의 출발 일시)을 붙입니다.
-    저장해 둔 응답도 없으면 503(OUTAGE), API는 정상인데 경로가 없으면 502입니다."""
+    외부 API가 실패하거나 경로를 비워 돌려주면, 같은 출발·도착역으로 저장해 둔 가장 최근 응답을 쓰고
+    body에 fallback_from(그 응답의 출발 일시)을 붙입니다. 다시 저장하지는 않습니다.
+    저장해 둔 응답도 없으면 API 실패는 503(OUTAGE), 빈 경로는 502입니다."""
     key = (start, end, search_dt, "duration", exclude)
     saved = conn.execute(
         "select response from route_cache where dptre_stn = %s and arvl_stn = %s"
@@ -91,17 +98,13 @@ def fetch_route(conn, start, end, search_dt, exclude=""):
         # 외부 API 장애(오류 99 등): 같은 출발·도착(·제외역)으로 전에 받아 둔 경로를 대신 씁니다. 다시 저장하지는 않습니다.
         old = saved_route(conn, start, end, "duration", exclude)
         if old:
-            # 쓰는 쪽은 ["body"]만 넘겨받으므로 표시도 body 안에 둡니다. (화면으로는 내보내지 않음)
-            return {**old["response"], "body": {**old["response"]["body"], "fallback_from": old["search_dt"]}}
+            return use_saved(old)
         raise HTTPException(503, OUTAGE)
     if not has_paths(data):
-        # API가 경로를 비워 돌려주면, 같은 출발·도착(·제외역)으로 받아 둔 가장 최근 정상 응답을 대신 씁니다.
-        spare = conn.execute(
-            "select response from route_cache where dptre_stn = %s and arvl_stn = %s and search_type = %s"
-            " and excl_stn = %s and jsonb_array_length(response->'body'->'paths') > 0"
-            " order by search_dt desc limit 1", (start, end, "duration", exclude)).fetchone()
-        if spare:
-            return spare["response"]
+        # API가 경로를 비워 돌려주면: 장애 때와 같이 받아 둔 경로를 대신 씁니다(시각 옮기기, fallback 표시).
+        old = saved_route(conn, start, end, "duration", exclude)
+        if old:
+            return use_saved(old)
         raise HTTPException(502, "최단경로 API가 경로를 돌려주지 않았습니다. 잠시 뒤 다시 시도해 주세요.")
     conn.execute(
         "insert into route_cache (dptre_stn, arvl_stn, search_dt, search_type, excl_stn, response)"
