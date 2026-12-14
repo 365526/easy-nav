@@ -34,7 +34,9 @@ export default function RouteFinder() {
     day_type: asked.day,
   });
 
-  // 502: 최단경로 API가 경로를 못 찾음(역 이름 확인) · 404: 경로는 있지만 1~8호선 구간이 없어 혼잡도를 계산할 수 없음
+  // 503: 최단경로 API 장애이고 저장해 둔 경로도 없음 · 502: API는 정상인데 경로를 못 찾음(역 이름 확인)
+  // 404: 경로는 있지만 1~8호선 구간이 없어 혼잡도를 계산할 수 없음
+  const outage = /503/.test(status.error);
   const notFound = /502/.test(status.error);
   const noData = /404/.test(status.error);
 
@@ -160,6 +162,12 @@ export default function RouteFinder() {
               <br />
               9호선, 신분당선, 코레일 구간 등은 아직 혼잡도를 계산할 수 없습니다.
             </p>
+          ) : outage ? (
+            <p role="alert" className="rounded-xl border border-[#FF2E97]/60 bg-[#FF2E97]/10 px-4 py-3 text-[15px] leading-relaxed">
+              경로 조회 서비스(서울교통공사)가 일시적으로 응답하지 않습니다.
+              <br />
+              잠시 뒤 다시 시도해 주세요.
+            </p>
           ) : notFound ? (
             <p role="alert" className="rounded-xl border border-[#FF2E97]/60 bg-[#FF2E97]/10 px-4 py-3 text-[15px] leading-relaxed">
               경로를 찾지 못했습니다.
@@ -170,6 +178,11 @@ export default function RouteFinder() {
             </p>
           ) : (
             <LoadState {...status} slowText="후보 경로를 여러 개 받아 비교하는 중입니다. 처음 찾는 경로는 서버가 깨어나는 시간까지 1분 정도 걸릴 수 있습니다." />
+          )}
+          {data?.fallback && (
+            <p role="status" className="rounded-xl border border-[#FF9F45]/60 bg-[#9A2E08]/25 px-4 py-3 text-[15px] leading-relaxed text-[#FFD9C7]">
+              실시간 경로 조회가 일시적으로 되지 않아, 이전에 조회한 경로로 보여 드립니다. 혼잡도는 선택한 시각 기준입니다.
+            </p>
           )}
           {data && <RouteResult key={JSON.stringify(asked)} data={data} timeWeight={1 - comfort / 100} />}
         </section>

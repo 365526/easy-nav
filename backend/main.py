@@ -115,6 +115,7 @@ def route_congestion(from_station: str = Query(..., description="출발역 이�
         raise HTTPException(404, "이 경로에는 혼잡도를 붙일 수 있는 1~8호선 구간이 없습니다.")
     return {
         "from": from_station, "to": to_station, "depart_time": depart_time, "day_type": day_type,
+        "fallback": "fallback_from" in route,
         "total_minutes": info["total_minutes"], "transfers": info["transfers"],
         "average": info["average"], "worst": info["worst"],
         "segments": info["segments"], "missing": info["missing"], "coverage": info["coverage"],
@@ -129,14 +130,16 @@ def recommend(from_station: str = Query(..., description="출발역 이름. 예:
               time_weight: float = Query(0.5, ge=0, le=1, description="1에 가까울수록 시간을, 0에 가까울수록 덜 붐비는 것을 중시")):
     """가장 빠른 길과, 붐비는 역을 피해 돌아가는 길을 최대 2개 더 받아 비교합니다.
     돌아가는 길이 혼잡도 자료가 없는 노선(9호선, 신분당선 등)으로 가면, 그 노선으로 갈아타는 역도 함께 빼고 한 번 더 받습니다.
-    그래도 자료가 없는 후보는 버리지 않고 average: null, no_data_lines로 알려 줍니다."""
+    그래도 자료가 없는 후보는 버리지 않고 average: null, no_data_lines로 알려 줍니다.
+    최단경로 API 장애로 저장해 둔 경로를 대신 쓰면 fallback: true입니다(혼잡도는 고른 출발 시각 기준).
+    저장해 둔 경로도 없으면 503, API는 정상인데 경로가 없으면 502입니다."""
     check_day_type(day_type)
     with db() as conn:
         first = fetch_route(conn, from_station, to_station, depart_time)["body"]
         fastest = describe_route(conn, first, day_type, depart_time, to_station)
         if fastest is None or fastest["average"] is None:
             raise HTTPException(404, "이 경로에는 혼잡도를 붙일 수 있는 1~8호선 구간이 없습니다.")
-        candidates = [{**fastest, "avoid": None}]
+        candidates = [{**fastest, "avoid": None, "saved": "fallback_from" in first}]   # saved: 저장해 둔 경로를 대신 씀
 
         def ask(exclude):
             """제외역을 넣어 경로를 받아 정리합니다. 길이 없으면(API 오류) None"""
@@ -145,7 +148,7 @@ def recommend(from_station: str = Query(..., description="출발역 이름. 예:
             except HTTPException:
                 return None
             info = describe_route(conn, route, day_type, depart_time, to_station)
-            return {**info, "avoid": exclude} if info else None
+            return {**info, "avoid": exclude, "saved": "fallback_from" in route} if info else None
 
         for name in avoid_candidates(conn, first, fastest, from_station, to_station):
             other = ask(name)
@@ -157,12 +160,13 @@ def recommend(from_station: str = Query(..., description="출발역 이름. 예:
             if (other and other["total_minutes"] - fastest["total_minutes"] <= MAX_EXTRA_MINUTES
                     and all(other["signature"] != c["signature"] for c in candidates)):
                 candidates.append(other)
+    fallback = any(c["saved"] for c in candidates)
     for c in candidates:
-        del c["signature"]
+        del c["signature"], c["saved"]
     ranked = rank_routes(candidates, time_weight)
     return {
         "from": from_station, "to": to_station, "depart_time": depart_time, "day_type": day_type,
-        "time_weight": time_weight,
+        "time_weight": time_weight, "fallback": fallback,
         "candidates": ranked,
     }
 
