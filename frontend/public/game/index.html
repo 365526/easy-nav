@@ -78,6 +78,9 @@ canvas{display:block;width:100%;height:100%}
 .guide{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}
 .bot{flex:none;width:56px;display:block}
 .bot svg{display:block;width:100%;height:auto}
+.bot .rblink{animation:rblink0 2s steps(1,end) infinite} .bot .rblink1{animation-name:rblink1} .bot .rblink2{animation-name:rblink2}
+@keyframes rblink0{0%{opacity:0}25%,100%{opacity:1}} @keyframes rblink1{0%{opacity:0}50%,100%{opacity:1}} @keyframes rblink2{0%{opacity:0}75%,100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.bot .rblink{animation:none}}
 .bubble{position:relative;border:2px solid var(--cyan);border-radius:4px;box-shadow:0 0 12px rgba(34,229,255,.3);background:var(--bg2);padding:7px 12px;min-width:0;display:flex;gap:10px;align-items:baseline}
 .bubble.err{border-color:var(--pink);box-shadow:0 0 12px rgba(255,46,151,.3)}
 .bubble::before{content:"";position:absolute;left:-7px;top:50%;width:8px;height:8px;background:var(--bg2);border-left:2px solid;border-bottom:2px solid;border-color:inherit;transform:translateY(-50%) rotate(45deg)}
@@ -255,7 +258,6 @@ kbd{min-width:26px;text-align:center;padding:2px 7px;border:1px solid var(--line
   <div class="guide" id="guide">
     <span class="bot" id="face" aria-hidden="true"></span>
     <div class="bubble" id="bubble" aria-live="polite">
-      <span class="tag">AI 안내 도우미</span>
       <p class="msg" id="msg"><span class="lv l1">1단계 여유</span> 칸만 골라 타세요. <span class="lv l5">5단계 매우 혼잡</span> 칸은 밀려나요.</p>
     </div>
   </div>
@@ -477,50 +479,110 @@ function bgmStop(){ BGM.on=false; clearInterval(BGM.timer); BGM.timer=null; }
 function setMute(on){ muted=on; if(BUS) BUS.master.gain.setTargetAtTime(on?0:.9,ac.currentTime,.02); try{localStorage.setItem("easynav-crossing-mute",on?"1":"0")}catch(e){} $("muteBtn").textContent=on?"🔇 소리 켜기":"🔊 소리 끄기"; $("muteBtn").setAttribute("aria-pressed",String(on)); }
 setMute(muted);
 
-// ───────── AI 안내 도우미 ─────────
-// AI 안내 도우미 얼굴: 확정본 지하철 로봇(블록을 쌓아 그림)에서 앞머리만 잘라 그림. 몸통·바퀴는 생략
-//  face: work(찾는 중, 보라 점 3개) · done(안내 완료, 그린 '-') · error(오류, 핑크 x x)
-const ROBOT_HEAD=(()=>{
-  const SIL="#C7CBE0",ROOF="#8E94B8",NAVY="#2B3A7E",DARK="#05070F",PK="#FF2E97",PU="#9B5CFF",GR="#39FFB0",LT="#FFF4C2";
-  const FACE={work:[PU,[[3,6],[5,6],[7,6]]],done:[GR,[[2,6],[2,7],[8,6],[8,7],[4,5],[5,5],[6,5]]],error:[PK,[[2,7],[4,7],[3,6],[2,5],[4,5],[6,7],[8,7],[7,6],[6,5],[8,5]]]};
-  const shade=(hex,k)=>{const n=parseInt(hex.slice(1),16),f=v=>Math.round(k>0?v+(255-v)*k:v*(1+k));return `rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`;};
-  function blocks(face){
-    const V=new Map(),set=(x,y,z,c,g)=>V.set(`${x},${y},${z}`,{x,y,z,c,g}),del=(x,y,z)=>V.delete(`${x},${y},${z}`);
-    const W=10,T=9;
-    for(let x=0;x<=W;x++)for(let y=0;y<=1;y++)for(let z=1;z<=T;z++)set(x,y,z,z===1?"#9EA3C2":z<=3?NAVY:SIL);
-    set(W,0,1,PK,1);set(W,1,1,PK,1);set(W,0,4,PU,1);set(W,1,4,PU,1);
-    for(let x=0;x<=W;x++)set(x,0,1,PK,1);
-    for(let x=1;x<=W-1;x++)for(let z=4;z<=8;z++)set(x,0,z,DARK);
-    set(1,0,2,LT,1);set(W-1,0,2,LT,1);
-    for(let y=0;y<=1;y++){del(0,y,T);del(W,y,T);}
-    for(let x=0;x<=W;x++)del(x,0,T);
-    for(let z=1;z<=T;z++){del(0,0,z);del(W,0,z);}
-    for(let x=2;x<=W-2;x++)set(x,1,T+1,ROOF);
-    // V자 안테나 (좌우 반전해 그리므로 색을 바꿔 둠 → 화면에서 왼쪽 핑크, 오른쪽 그린)
-    set(5,1,T+2,PU,1);
-    for(const[x,z,c]of[[5,12,PU],[4,13,GR],[3,14,GR],[2,15,GR],[6,13,PK],[7,14,PK],[8,15,PK]])set(x,1,z,c,1);
-    const[c,px]=FACE[face]||FACE.done; px.forEach(([x,z])=>set(x,0,z,c,1));
-    return[...V.values()];
+// ───────── 아래 도우미 캐릭터: 사이트의 지하철 로봇을 그대로 옮겨 그림 ─────────
+// 그림 코드는 src/components/guide/robot.js를 그대로 옮긴 것(export만 뺌)이고, 그리는 방식은 GuideRobot.jsx와 같음
+//  (좌우 뒤집어 말풍선 쪽을 봄 · 빛나는 칸은 흐리게 한 겹 더 · 찾는 중 점 3개가 하나씩 켜짐). robot.js를 고치면 두 게임의 이 부분도 같이 바꿈
+//  face: work(찾는 중) · done(안내 완료) · error(못 찾음)
+const ROBOT_SVG = (() => {
+  const C = {
+    silver: "#C7CBE0", roof: "#8E94B8", navy: "#2B3A7E", screen: "#05070F", window: "#1C2B5C",
+    door: "#A6ABC6", light: "#FFF4C2", bogie: "#1D1F33",
+    pink: "#FF2E97", purple: "#9B5CFF", green: "#39FFB0",
+  };
+
+  // 얼굴 화면(가로 9칸 x1~9, 세로 5줄 z4~8)에 켜는 칸. 가운데 칸(x=5) 기준 좌우 대칭입니다.
+  const FACES = {
+    work: { color: C.purple, dots: [[3, 6], [5, 6], [7, 6]], blink: true }, // 점 3개가 하나씩 켜짐
+    done: { color: C.green, dots: [[2, 6], [2, 7], [8, 6], [8, 7], [4, 5], [5, 5], [6, 5]] }, // '-'
+    error: { color: C.pink, dots: [[2, 7], [4, 7], [3, 6], [2, 5], [4, 5], [6, 7], [8, 7], [7, 6], [6, 5], [8, 5]] }, // x x
+  };
+
+  // 캐릭터는 좌우를 뒤집어 그려서(오른쪽을 바라봄) 말풍선 쪽을 봅니다.
+  //  뒤집어도 화면에서 안테나는 왼쪽 핑크·오른쪽 그린, 점은 왼쪽부터 켜지도록 미리 반대로 둡니다.
+  function buildBlocks(face) {
+    const blocks = new Map();
+    const set = (x, y, z, color, extra = {}) => blocks.set(`${x},${y},${z}`, { x, y, z, color, ...extra });
+    const del = (x, y, z) => blocks.delete(`${x},${y},${z}`);
+    const L = 13, W = 10, T = 9; // 길이, 가로 끝, 몸통 윗면
+
+    // 바퀴와 몸통
+    for (const [a, b] of [[1, 3], [L - 3, L - 1]])
+      for (let y = a; y <= b; y++) for (let x = 1; x <= W - 1; x++) set(x, y, 0, y === a + 1 && x === W - 1 ? C.purple : C.bogie);
+    for (let x = 0; x <= W; x++) for (let y = 0; y <= L; y++) for (let z = 1; z <= T; z++) set(x, y, z, C.silver);
+    for (let x = 0; x <= W; x++) for (let y = 0; y <= L; y++) { set(x, y, 1, "#9EA3C2"); set(x, y, 2, C.navy); set(x, y, 3, C.navy); }
+    // 발광 띠, 창문, 문
+    for (let y = 0; y <= L; y++) { set(W, y, 1, C.pink, { glow: true }); set(W, y, 4, C.purple, { glow: true }); }
+    for (let x = 0; x <= W; x++) set(x, 0, 1, C.pink, { glow: true });
+    for (const y of [2, 3, 5, 6, 10, 11]) for (const z of [5, 6, 7]) set(W, y, z, C.window);
+    for (let y = 7; y <= 8; y++) for (let z = 2; z <= 8; z++) set(W, y, z, z >= 5 && z <= 7 ? C.window : C.door);
+    // 앞면 화면과 전조등
+    for (let x = 1; x <= W - 1; x++) for (let z = 4; z <= 8; z++) set(x, 0, z, C.screen);
+    set(1, 0, 2, C.light, { glow: true }); set(W - 1, 0, 2, C.light, { glow: true });
+    // 모서리를 한 칸씩 깎아 부드럽게
+    for (let y = 0; y <= L; y++) { del(0, y, T); del(W, y, T); }
+    for (let x = 0; x <= W; x++) { del(x, 0, T); del(x, L, T); }
+    for (let z = 1; z <= T; z++) { del(0, 0, z); del(W, 0, z); del(0, L, z); del(W, L, z); }
+    // 지붕과 안테나 받침
+    for (let x = 1; x <= W - 1; x++) for (let y = 1; y <= L - 1; y++) set(x, y, T + 1, C.roof);
+    for (const [x, y] of [[1, 1], [W - 1, 1], [1, L - 1], [W - 1, L - 1]]) del(x, y, T + 1);
+    for (let x = 4; x <= 6; x++) for (let y = 4; y <= 7; y++) set(x, y, T + 2, "#2A2D4A");
+    // V자 안테나 (뒤집어 그리므로 색을 반대로 둠 → 화면에서 왼쪽 핑크, 오른쪽 그린)
+    const arms = [[5, 12, C.purple], [4, 13, C.green], [3, 14, C.green], [2, 15, C.green], [6, 13, C.pink], [7, 14, C.pink], [8, 15, C.pink]];
+    for (const [x, z, color] of arms) for (const y of [5, 6]) set(x, y, z, color, { glow: true });
+    // 얼굴
+    const f = FACES[face] ?? FACES.done;
+    f.dots.forEach(([x, z], i) => {
+      const order = f.blink ? f.dots.length - 1 - i : undefined; // 뒤집어도 왼쪽 점부터 켜지게
+      set(x, 0, z, f.color, { glow: true, order });
+    });
+    return [...blocks.values()];
   }
-  const cache={};
-  return function(face){
-    if(cache[face]) return cache[face];
-    const B=blocks(face),has=new Set(B.map(b=>`${b.x},${b.y},${b.z}`)),H=(x,y,z)=>has.has(`${x},${y},${z}`);
-    const P=(x,y,z)=>[x*10+y*6.2,-z*10-y*3.6];
-    let out="",glow="",a=1e9,b=-1e9,c=1e9,d=-1e9;
-    const poly=(pts,fill,g)=>{for(const[p,q]of pts){a=Math.min(a,p);b=Math.max(b,p);c=Math.min(c,q);d=Math.max(d,q);}
-      const s=pts.map(p=>p.map(v=>v.toFixed(1)).join(",")).join(" ");out+=`<polygon points="${s}" fill="${fill}" stroke="${fill}" stroke-width=".4"/>`;if(g)glow+=`<polygon points="${s}" fill="${fill}"/>`;};
-    for(const v of B.sort((p,q)=>q.y-p.y||p.x-q.x||p.z-q.z)){const{x,y,z,c:col,g}=v;
-      if(!H(x,y,z+1))poly([P(x,y,z+1),P(x+1,y,z+1),P(x+1,y+1,z+1),P(x,y+1,z+1)],shade(col,.25),g);
-      if(!H(x+1,y,z))poly([P(x+1,y,z),P(x+1,y+1,z),P(x+1,y+1,z+1),P(x+1,y,z+1)],shade(col,-.32),g);
-      if(!H(x,y-1,z))poly([P(x,y,z),P(x+1,y,z),P(x+1,y,z+1),P(x,y,z+1)],col,g);}
-    const pad=6,id="rh"+face;
-    return cache[face]=`<svg viewBox="${(a-pad).toFixed(1)} ${(c-pad).toFixed(1)} ${(b-a+pad*2).toFixed(1)} ${(d-c+pad*2).toFixed(1)}" style="transform:scaleX(-1)" aria-hidden="true"><defs><filter id="${id}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter></defs>${out}<g filter="url(#${id})" opacity=".85">${glow}</g></svg>`;
+
+  // 색을 밝게(+) 또는 어둡게(−) 바꿉니다. 윗면은 밝게, 옆면은 어둡게 칠해 입체감을 냅니다.
+  function shade(hex, k) {
+    const n = parseInt(hex.slice(1), 16);
+    const f = (v) => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k));
+    return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  }
+
+  // 블록을 비스듬히 본 면(윗면·앞면·오른쪽 옆면)으로 바꿉니다. 다른 블록에 가려지는 면은 그리지 않습니다.
+  function robotShapes(face) {
+    const blocks = buildBlocks(face);
+    const has = new Set(blocks.map((b) => `${b.x},${b.y},${b.z}`));
+    const H = (x, y, z) => has.has(`${x},${y},${z}`);
+    const P = (x, y, z) => [x * 10 + y * 6.2, -z * 10 - y * 3.6];
+    const shapes = [];
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    const add = (pts, fill, b) => {
+      for (const [px, py] of pts) { minX = Math.min(minX, px); maxX = Math.max(maxX, px); minY = Math.min(minY, py); maxY = Math.max(maxY, py); }
+      shapes.push({ points: pts.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" "), fill, glow: b.glow, order: b.order });
+    };
+    for (const b of blocks.sort((p, q) => q.y - p.y || p.x - q.x || p.z - q.z)) {
+      const { x, y, z, color } = b;
+      if (!H(x, y, z + 1)) add([P(x, y, z + 1), P(x + 1, y, z + 1), P(x + 1, y + 1, z + 1), P(x, y + 1, z + 1)], shade(color, 0.25), b);
+      if (!H(x + 1, y, z)) add([P(x + 1, y, z), P(x + 1, y + 1, z), P(x + 1, y + 1, z + 1), P(x + 1, y, z + 1)], shade(color, -0.32), b);
+      if (!H(x, y - 1, z)) add([P(x, y, z), P(x + 1, y, z), P(x + 1, y, z + 1), P(x, y, z + 1)], color, b);
+    }
+    const pad = 8;
+    return { shapes, viewBox: `${minX - pad} ${minY - pad} ${maxX - minX + pad * 2} ${maxY - minY + pad * 2}` };
+  }
+  const cache = {};
+  return function (face) {
+    if (cache[face]) return cache[face];
+    const { shapes, viewBox } = robotShapes(face), id = "rg" + face;
+    const poly = (s, glow) => `<polygon points="${s.points}" fill="${s.fill}"${glow ? "" : ` stroke="${s.fill}" stroke-width=".4"`}/>`;
+    const still = shapes.filter((s) => s.order === undefined);
+    let out = still.map((s) => poly(s)).join("") + `<g filter="url(#${id})" opacity=".85">${still.filter((s) => s.glow).map((s) => poly(s, true)).join("")}</g>`;
+    for (const k of [0, 1, 2]) {
+      const g = shapes.filter((s) => s.order === k);
+      if (g.length) out += `<g class="rblink rblink${k}"><g filter="url(#${id})">${g.map((s) => poly(s, true)).join("")}</g>${g.map((s) => poly(s)).join("")}</g>`;
+    }
+    return (cache[face] = `<svg viewBox="${viewBox}" style="transform:scaleX(-1)" aria-hidden="true"><defs><filter id="${id}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter></defs>${out}</svg>`);
   };
 })();
 const face=$("face"), FACEOF={search:"work",ok:"done",err:"error"};
 function robot(state,html){
-  const f=FACEOF[state]||"done"; if(face.dataset.f!==f){ face.innerHTML=ROBOT_HEAD(f); face.dataset.f=f; }
+  const f=FACEOF[state]||"done"; if(face.dataset.f!==f){ face.innerHTML=ROBOT_SVG(f); face.dataset.f=f; }
   $("bubble").classList.toggle("err",state==="err");
   if(html) $("msg").innerHTML=html;
 }
