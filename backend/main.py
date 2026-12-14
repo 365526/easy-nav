@@ -1,5 +1,7 @@
-"""easy-nav 서버: 역 검색, 혼잡도 조회, 경로 혼잡도 계산, 경로 추천, 분석용 API, 안내 도우미, 지연·무정차 알림, 게임 순위표 (워크북 4~6, 7-1, 8, 9, 10)"""
+"""easy-nav 서버: 역 검색, 혼잡도 조회, 경로 혼잡도 계산, 경로 추천, 분석용 API, 안내 도우미, 지연·무정차 알림, 의견 받기, 게임 순위표 (워크북 4~6, 7-1, 8, 9, 10)"""
 import os
+import threading
+import time
 from datetime import datetime
 from typing import Literal
 
@@ -313,6 +315,55 @@ def alerts(at: datetime | None = Query(None, description="시연용: 이 시각 
     외부 API를 부르지 못하면 ok: false와 함께 마지막으로 받은 결과(없으면 빈 목록)를 돌려줍니다. updated_at은 마지막으로 받은 시각입니다.
     at을 주면 지난 알림을 그 시각 기준으로 골라 보여 주고(시연용), 결과에 at을 함께 넣습니다."""
     return get_alerts(load_station_names, at)
+
+
+# 의견 받기: 개인 정보는 저장하지 않습니다. 기기 번호(device)는 연속 제출을 막는 데만 쓰고 DB에 넣지 않으며,
+# 서버 메모리에만 잠깐 둡니다(서버가 다시 켜지면 사라짐). /api/{coll}보다 먼저 적어야 순위표 이름으로 잡히지 않습니다.
+FEEDBACK_KINDS = ("불편한 점", "제안", "오류")
+FEEDBACK_MAX = 1000              # 내용 최대 글자 수
+FEEDBACK_GAP_SECONDS = 60        # 같은 기기가 이 시간 안에 다시 보내면 429
+_last_feedback = {}              # 기기 번호 → 마지막으로 저장한 때(time.monotonic)
+_feedback_lock = threading.Lock()
+
+
+class FeedbackIn(BaseModel):
+    kind: Literal[FEEDBACK_KINDS] = Field(..., description="불편한 점, 제안, 오류")
+    content: str = Field(..., max_length=5000, description=f"의견 내용 ({FEEDBACK_MAX}자까지)")
+    page: str = Field("", max_length=300, description="보고 있던 화면 주소. 예: /route?from=신도림&to=강남")
+    device: str = Field(..., pattern=r"^[A-Za-z0-9_\-]{8,64}$", description="브라우저가 만든 무작위 번호. 연속 제출을 막는 데만 쓰고 저장하지 않음")
+    website: str = Field("", max_length=300, description="사람에게는 보이지 않는 칸(honeypot). 값이 있으면 저장하지 않음")
+
+
+@app.post("/api/feedback", tags=["의견"], summary="의견 보내기", status_code=201)
+def send_feedback(body: FeedbackIn):
+    """종류·내용·보고 있던 화면 주소만 저장합니다. 이름·연락처·IP 같은 개인 정보는 받지도 저장하지도 않습니다.
+    내용이 비었거나 너무 길면 400, 같은 기기가 짧은 시간에 다시 보내면 429 오류입니다.
+    숨은 칸(website)이 채워져 오면 자동 프로그램으로 보고, 저장하지 않은 채 성공한 것처럼 답합니다."""
+    content = body.content.replace("\r\n", "\n").strip()
+    if not content:
+        raise HTTPException(400, "의견 내용을 적어 주세요.")
+    if len(content) > FEEDBACK_MAX:
+        raise HTTPException(400, f"의견은 {FEEDBACK_MAX}자까지 적을 수 있어요.")
+    if body.website:
+        return {"saved": True}
+    page = body.page if body.page.startswith("/") else ""
+    with _feedback_lock:
+        now = time.monotonic()
+        last = _last_feedback.get(body.device)
+        if last is not None and now - last < FEEDBACK_GAP_SECONDS:
+            raise HTTPException(429, "방금 의견을 보냈어요. 1분 뒤에 다시 보내 주세요.")
+        if len(_last_feedback) > 5000:          # 오래된 기록은 지워 메모리가 늘지 않게 합니다.
+            for key in [k for k, t in _last_feedback.items() if now - t >= FEEDBACK_GAP_SECONDS]:
+                del _last_feedback[key]
+        _last_feedback[body.device] = now       # 저장하는 동안 같은 기기가 또 보내도 막히도록 먼저 적어 둡니다.
+    try:
+        with db() as conn:
+            conn.execute("insert into feedback (kind, content, page) values (%s, %s, %s)", (body.kind, content, page))
+    except psycopg.Error:
+        with _feedback_lock:
+            _last_feedback.pop(body.device, None)   # 저장하지 못했으면 바로 다시 보낼 수 있게 합니다.
+        raise HTTPException(503, "의견을 저장하지 못했어요. 잠시 뒤 다시 보내 주세요.")
+    return {"saved": True}
 
 
 # 게임 순위표: 저장소 이름(coll)은 게임 파일의 RANK_COLL과 같습니다. 사람(id)마다 최고 기록 한 줄만 남깁니다.

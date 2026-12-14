@@ -73,3 +73,14 @@ create table if not exists game_scores (
 );
 create index if not exists game_scores_rank on game_scores (coll, score desc, seconds);
 alter table game_scores enable row level security;
+
+-- 6) 의견 받기: 사이트의 의견 폼에서 보낸 내용을 서버(backend/main.py의 POST /api/feedback)가 저장합니다.
+--    이름·연락처·IP·기기 번호 같은 개인 정보는 넣지 않습니다. 읽기는 Supabase 화면에서만 합니다.
+create table if not exists feedback (
+  id          bigint      generated always as identity primary key,
+  kind        text        not null check (kind in ('불편한 점', '제안', '오류')),
+  content     text        not null check (char_length(content) between 1 and 1000),
+  page        text        not null default '' check (char_length(page) <= 300),   -- 보고 있던 화면 주소. 예: /route?from=신도림&to=강남
+  created_at  timestamptz not null default now()
+);
+alter table feedback enable row level security;

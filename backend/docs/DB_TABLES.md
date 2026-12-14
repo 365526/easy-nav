@@ -57,9 +57,16 @@ erDiagram
         bigint at "기록 시각(밀리초)"
         timestamptz updated_at "저장 시각"
     }
+    feedback {
+        bigint id PK
+        text kind "불편한 점, 제안, 오류"
+        text content "의견 내용 (1000자까지)"
+        text page "보고 있던 화면 주소"
+        timestamptz created_at "받은 시각"
+    }
 ```
 
-역 하나(stations)에 혼잡도 여러 줄(congestion_stats)이 붙는 1 : N 관계입니다. route_cache는 외부 API 응답을 저장하는 표, guide_docs는 안내 도우미의 근거 자료 표, game_scores는 게임 순위표라 다른 표와 연결하지 않습니다.
+역 하나(stations)에 혼잡도 여러 줄(congestion_stats)이 붙는 1 : N 관계입니다. route_cache는 외부 API 응답을 저장하는 표, guide_docs는 안내 도우미의 근거 자료 표, game_scores는 게임 순위표, feedback은 사이트에서 받은 의견이라 다른 표와 연결하지 않습니다.
 
 ## stations · 역 (282줄)
 
@@ -136,6 +143,19 @@ erDiagram
 - (coll, player_id)가 기본키라 게임마다 한 사람은 한 줄이고, 더 좋은 기록일 때만 고칩니다.
 - 순위를 찾는 질의에 맞춰 (coll, score, seconds)에 색인을 둡니다.
 
+## feedback · 받은 의견
+
+| 컬럼 | 형식 | 키 | 설명 |
+|---|---|---|---|
+| id | bigint | 기본키 | 자동 번호 |
+| kind | text | | 종류: 불편한 점, 제안, 오류. 이 셋만 들어갑니다 |
+| content | text | | 의견 내용. 1~1000자 |
+| page | text | | 보고 있던 화면 주소 (예: `/route?from=신도림&to=강남`). 300자까지, 없으면 빈칸 |
+| created_at | timestamptz | | 서버가 저장한 시각 |
+
+- 이름·연락처·IP·기기 번호 같은 개인 정보 칸은 두지 않습니다. 연속 제출을 막는 기기 번호는 서버 메모리에만 잠깐 둡니다.
+- 의견을 돌려주는 API는 없고, Supabase 화면에서 읽습니다.
+
 ## 혼잡도 5단계 기준
 
 | 단계 | 이름 | 혼잡도 |
@@ -148,5 +168,5 @@ erDiagram
 
 ## 보안
 
-- 다섯 표 모두 Row Level Security를 켜서 Supabase 공개 주소(anon 키)로는 읽고 쓸 수 없습니다. 서버는 `DATABASE_URL`로 직접 접속합니다.
+- 여섯 표 모두 Row Level Security를 켜서 Supabase 공개 주소(anon 키)로는 읽고 쓸 수 없습니다. 서버는 `DATABASE_URL`로 직접 접속합니다.
 - 접속 주소와 비밀번호는 `backend/.env`와 Render 환경 변수에만 둡니다.

@@ -30,6 +30,3 @@ export const ROADMAP = [
   { status: "done", title: "AI 안내 도우미 (공공데이터 근거 답변)" },
   { status: "done", title: "지연·무정차 알림" },
 ];
-
-// 7. 의견 받는 주소: 구글 설문 링크 등을 따옴표 안에 붙여 넣습니다. 비워 두면 버튼 대신 안내 문구가 나옵니다.
-export const FEEDBACK_URL = "";
