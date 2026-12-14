@@ -662,11 +662,12 @@ function Holo({ t }) {
           )}
           {t > T5 + 3.4 && (
             <div className="mb-3 mt-3 flex flex-1 flex-col rounded-xl px-3 py-3" style={{ background: "rgba(57,255,176,.1)", ...neon(C.green, 0.3), ...rise(t, T5 + 3.4, T5 + 3.7) }}>
-              {/* 지하철 로봇이 추천 경로를 한 줄로 알려 줌 (찾는 동안은 보라 점, 다 쓰면 그린 '-' 표정) */}
+              {/* AI 안내 도우미: 우리 지하철 로봇이 추천 경로를 한 줄로 알려 줌 (찾는 동안은 보라 점, 다 쓰면 그린 '-' 표정) */}
               <div className="flex items-center gap-3">
                 <GuideRobot face={aiTyped.length < ai.length ? "work" : "done"} className="w-[52px]" />
                 <div className="min-w-0 flex-1">
-                  <p className="min-h-[42px] text-[14px] leading-snug" style={{ color: th.fg }}>{aiTyped}</p>
+                  <span className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-[.05em]" style={{ color: C.cyan }}><span className="h-[6px] w-[6px]" style={{ background: C.pink }} />AI 안내 도우미</span>
+                  <p className="mt-1 min-h-[42px] text-[14px] leading-snug" style={{ color: th.fg }}>{aiTyped}</p>
                 </div>
               </div>
               <div className="mt-auto flex flex-col gap-2 border-t pt-3 text-[13px]" style={{ borderColor: "rgba(57,255,176,.25)", opacity: p(t, T5 + 5.3, T5 + 5.8) }}>
