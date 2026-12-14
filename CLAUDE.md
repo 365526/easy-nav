@@ -10,7 +10,7 @@
 
 ## 꼭 지킬 것
 - 커밋·푸시·PR은 사용자가 요청할 때만. 작업은 feature/ 브랜치에서.
-- 커밋에서 빼기: .env, .env.local, backend/scripts/peek_route.py
+- 커밋에서 빼기: .env, .env.local
 - 요청에 없는 기능은 넣지 말고, 필요해 보이면 끝에 제안만.
 - 서버와 화면이 같은 식을 쓰는 곳은 함께 고치기:
   - 경로 점수: backend/route_logic.py의 rank_routes ↔ frontend/src/components/route/routeUtils.js의 rerank

@@ -40,7 +40,9 @@ export default function RouteFinder() {
 
   function submit(e) {
     e.preventDefault();
-    setParams({ from: form.from.trim(), to: form.to.trim(), day: form.day, time: form.time });
+    // 시연 주소(?at=)로 들어왔으면 다시 찾아도 그 기준 시각을 유지합니다.
+    const at = params.get("at");
+    setParams({ from: form.from.trim(), to: form.to.trim(), day: form.day, time: form.time, ...(at ? { at } : {}) });
   }
 
   return (

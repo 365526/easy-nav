@@ -1,4 +1,4 @@
-"""easy-nav 서버: 역 검색, 혼잡도 조회, 경로 혼잡도 계산, 경로 추천, 분석용 API, 안내 도우미, 게임 순위표 (워크북 4~6, 7-1, 8, 9, 10)"""
+"""easy-nav 서버: 역 검색, 혼잡도 조회, 경로 혼잡도 계산, 경로 추천, 분석용 API, 안내 도우미, 지연·무정차 알림, 게임 순위표 (워크북 4~6, 7-1, 8, 9, 10)"""
 import os
 from datetime import datetime
 from typing import Literal
@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field
 
+from alerts import get_alerts
 from game_scores import max_metro_score, min_crossy_seconds, nick_problem
 from guide import ask as guide_ask, guide_route, search as guide_search
 from route_logic import MAX_EXTRA_MINUTES, avoid_candidates, describe_route, fetch_route, level_info, no_data_entry, rank_routes
@@ -298,6 +299,20 @@ def ask_terms_api(question: str = Query(..., min_length=1, max_length=100, descr
 def terms_info_api():
     """data/terms.txt를 조항으로 잘 나눴는지 확인합니다. 조항 수, 처음·마지막 조항, 빠진 조항 번호를 돌려줍니다."""
     return terms_info()
+
+
+def load_station_names():
+    with db() as conn:
+        return conn.execute("select station_no, line, name from stations where station_no < 9000").fetchall()
+
+
+# /api/{coll}보다 먼저 적어야 alerts가 순위표 이름으로 잡히지 않습니다.
+@app.get("/api/alerts", tags=["알림"], summary="지연·무정차 알림")
+def alerts(at: datetime | None = Query(None, description="시연용: 이 시각 기준으로 고름(한국 시각). 예: 2026-09-22T21:30")):
+    """서울교통공사 지하철알림정보에서 지금 볼 지연·무정차 알림만 골라 줍니다. 외부 API는 5분에 한 번만 부릅니다.
+    외부 API를 부르지 못하면 ok: false와 함께 마지막으로 받은 결과(없으면 빈 목록)를 돌려줍니다. updated_at은 마지막으로 받은 시각입니다.
+    at을 주면 지난 알림을 그 시각 기준으로 골라 보여 주고(시연용), 결과에 at을 함께 넣습니다."""
+    return get_alerts(load_station_names, at)
 
 
 # 게임 순위표: 저장소 이름(coll)은 게임 파일의 RANK_COLL과 같습니다. 사람(id)마다 최고 기록 한 줄만 남깁니다.

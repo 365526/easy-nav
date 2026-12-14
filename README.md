@@ -34,6 +34,7 @@
 | AI 안내 도우미 답변 (찾은 자료로만 답하는 RAG) | 완료 |
 | AI 길잡이 (고른 경로의 출발·환승·도착역 안내를 한 번에 모으는 RAG) | 완료 |
 | 이용 규정 도우미 (여객운송약관 조항을 찾아 답하는 RAG) | 시범 |
+| 지연·무정차 알림 (홈 상단 알림 띠, 경로 결과의 내 경로 알림) | 완료 |
 
 혼잡도는 퍼센트 대신 5단계로 보여 줍니다.
 
@@ -72,6 +73,7 @@ flowchart LR
 |---|---|---|---|---|
 | 지하철혼잡도정보 | 서울교통공사 | CSV | 2026-09-30 | https://www.data.go.kr/data/15071311/fileData.do |
 | 최단경로이동정보 | 서울교통공사 | Open API | 호출 시점 | https://www.data.go.kr/data/15143842/openapi.do |
+| 지하철알림정보 (지연·무정차) | 서울교통공사 | Open API | 서버가 5분마다 받은 시점 | https://www.data.go.kr/data/15144070/openapi.do |
 | 빠른하차정보 | 서울교통공사 | Open API | 적재 시점 | https://www.data.go.kr/data/15143840/openapi.do |
 | 교통약자이용정보 (엘리베이터) | 서울교통공사 | Open API | 적재 시점 | https://www.data.go.kr/data/15143843/openapi.do |
 | 여객운송약관 (1~8호선) | 서울교통공사 | 웹 문서 (복사해 backend/data/terms.txt로 저장) | 파일 첫 줄의 기준일 | http://www.seoulmetro.co.kr/kr/page.do?menuIdx=528 |
