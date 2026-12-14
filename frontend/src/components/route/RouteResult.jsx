@@ -1,5 +1,6 @@
 import { useState } from "react";
 import LevelBadge, { LEVELS, People } from "../LevelBadge.jsx";
+import { RouteAlerts } from "../Alerts.jsx";
 import RouteGuide from "../guide/RouteGuide.jsx";
 import RoutePathMap from "./RoutePathMap.jsx";
 import { addMinutes, lineColor, objectJosa, rerank, toLevel } from "./routeUtils.js";
@@ -313,6 +314,7 @@ export default function RouteResult({ data, timeWeight }) {
         </h2>
         {selected.average && <People n={selected.average.level} size={14} color={LEVELS[selected.average.level - 1].color} />}
       </div>
+      <RouteAlerts route={selected} />
       <RoutePathMap candidates={ranked} selected={selected} />
       <RouteGuide key={selected.key} route={selected} station={data.to} from={data.from} />
       <div className="grid gap-4 md:grid-cols-2">
