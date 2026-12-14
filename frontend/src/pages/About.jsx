@@ -4,7 +4,7 @@ import Phrases from "../components/Phrases.jsx";
 const STEPS = [
   { title: "빠른 길과 편한 길을 나란히", text: "출발역, 도착역, 출발 시각을 넣으면 소요 시간과 지나가는 구간의 혼잡도를 함께 따져 두 길을 보여 줍니다." },
   { title: "혼잡도는 5단계로", text: "퍼센트 대신 색과 사람 그림으로 얼마나 붐비는지 바로 읽히게 합니다." },
-  { title: "궁금한 건 안내 도우미에게", text: "“강남역 엘리베이터는 어디예요?”처럼 물으면 AI가 공공데이터에서 찾은 내용으로만 답하고 근거를 함께 보여 줍니다." },
+  { title: "궁금한 건 AI 길잡이에게", text: "“강남역 엘리베이터는 어디예요?”처럼 물으면 AI가 공공데이터에서 찾은 내용으로만 답하고 근거를 함께 보여 줍니다." },
 ];
 
 export default function About() {
@@ -56,7 +56,8 @@ export default function About() {
         <ul className="mt-3 list-disc pl-5 text-[15px] leading-relaxed text-[#A9A6D6]">
           <li>서울교통공사 지하철혼잡도정보 (1~8호선, 30분 단위)</li>
           <li>서울교통공사 최단경로이동정보 Open API</li>
-          <li>역 정보, 역간 소요시간, 환승 소요시간 자료</li>
+          <li>서울교통공사 지하철알림정보 Open API (지연·무정차 알림)</li>
+          <li>서울교통공사 빠른하차정보·교통약자이용정보 Open API (AI 길잡이 근거)</li>
         </ul>
       </section>
     </div>

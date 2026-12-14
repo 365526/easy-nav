@@ -56,7 +56,7 @@ export function HowItWorks() {
         ))}
       </ol>
       <p className={`${card} mt-4 text-[15px] leading-relaxed text-[#A9A6D6]`}>
-        <strong className="text-[#39FFB0]">AI 안내 도우미</strong>는 빠른하차정보·교통약자이용정보에서 찾은 자료만 근거로 답하고,
+        <strong className="text-[#39FFB0]">AI 길잡이</strong>(역 안내 질문·경로 안내·이용 규정 질문)는 빠른하차정보·교통약자이용정보와 여객운송약관에서 찾은 자료만 근거로 답하고,
         자료에 없는 내용은 지어내지 않고 못 찾았다고 알립니다. 경로의 시간과 혼잡도는 모두 공공데이터로 계산한 값입니다.
       </p>
     </section>
@@ -75,8 +75,7 @@ export function SourcesLimits() {
           <li>서울교통공사 지하철혼잡도정보 (1~8호선, 30분 단위)</li>
           <li>서울교통공사 최단경로이동정보 Open API</li>
           <li>서울교통공사 지하철알림정보 Open API (지연·무정차 알림)</li>
-          <li>서울교통공사 빠른하차정보·교통약자이용정보 Open API (AI 안내 도우미 근거)</li>
-          <li>역 정보, 역간 소요시간, 환승 소요시간 자료</li>
+          <li>서울교통공사 빠른하차정보·교통약자이용정보 Open API (AI 길잡이 근거)</li>
         </ul>
       </div>
       <div className={card}>
@@ -85,7 +84,7 @@ export function SourcesLimits() {
           <li>분기 평균 통계로 계산한 예측이라 오늘의 실제 혼잡과 다를 수 있습니다.</li>
           <li>혼잡도 자료가 있는 1~8호선 구간만 계산합니다.</li>
           <li>지연·무정차 알림은 따로 보여 주지만, 혼잡도 계산에는 반영하지 않습니다.</li>
-          <li>엘리베이터 가동 여부는 수시로 바뀌어 안내 도우미 답에 넣지 않습니다.</li>
+          <li>엘리베이터 가동 여부는 수시로 바뀌어 AI 길잡이 답에 넣지 않습니다.</li>
         </ul>
       </div>
       </div>

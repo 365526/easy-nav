@@ -13,7 +13,7 @@ export default function GuideRobot({ face = "done", className = "" }) {
   const still = shapes.filter((s) => s.order === undefined);
   const blinking = [0, 1, 2].map((k) => shapes.filter((s) => s.order === k));
   return (
-    <svg viewBox={viewBox} role="img" aria-label="AI 안내 도우미 캐릭터" className={`shrink-0 -scale-x-100 ${className}`}>
+    <svg viewBox={viewBox} role="img" aria-label="AI 길잡이 캐릭터" className={`shrink-0 -scale-x-100 ${className}`}>
       <defs>
         <filter id={glowId} x="-20%" y="-20%" width="140%" height="140%">
           <feGaussianBlur stdDeviation="3" />
