@@ -11,6 +11,7 @@
 ## 꼭 지킬 것
 - 커밋·푸시·PR은 사용자가 요청할 때만. 작업은 feature/ 브랜치에서.
 - 커밋에서 빼기: .env, .env.local
+- 운영 DB(Supabase)에는 직접 SQL을 실행하거나 데이터를 쓰지 말 것. SQL은 보여 주기만 하고 실행은 사용자가 함. 시험은 로컬 임시 DB로.
 - 요청에 없는 기능은 넣지 말고, 필요해 보이면 끝에 제안만.
 - 서버와 화면이 같은 식을 쓰는 곳은 함께 고치기:
   - 경로 점수: backend/route_logic.py의 rank_routes ↔ frontend/src/components/route/routeUtils.js의 rerank

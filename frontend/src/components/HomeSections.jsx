@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import LevelBadge, { People } from "./LevelBadge.jsx";
-import { DATA_FACT, ROADMAP, FEEDBACK_URL } from "../data/site.js";
+import { API_URL } from "../api.jsx";
+import { DATA_FACT, ROADMAP } from "../data/site.js";
 import { DEVLOG } from "../data/devlog.js";
 import Phrases from "./Phrases.jsx";
 
@@ -135,23 +137,111 @@ export function RecentLog() {
   );
 }
 
-// 7. 피드백 받기
+// 7. 의견 받기: 사이트 안 폼으로 서버(POST /api/feedback)에 보냅니다.
+const FEEDBACK_KINDS = ["불편한 점", "제안", "오류"];
+const FEEDBACK_MAX = 1000;
+
+// 연속 제출을 막는 데만 쓰는 무작위 기기 번호. 서버는 이 번호를 저장하지 않습니다.
+function deviceId() {
+  const key = "easynav-feedback-device";
+  try {
+    let id = localStorage.getItem(key);
+    if (!id) {
+      id = (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
+      localStorage.setItem(key, id);
+    }
+    return id;
+  } catch {
+    return `tmp-${Date.now()}`; // 저장소를 쓸 수 없는 브라우저
+  }
+}
+
 export function Feedback() {
+  const [kind, setKind] = useState(FEEDBACK_KINDS[0]);
+  const [content, setContent] = useState("");
+  const [website, setWebsite] = useState(""); // 사람에게는 보이지 않는 칸(honeypot)
+  const [state, setState] = useState({ status: "idle", message: "" }); // idle · sending · sent · error
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!content.trim()) {
+      setState({ status: "error", message: "의견 내용을 적어 주세요." });
+      return;
+    }
+    setState({ status: "sending", message: "" });
+    try {
+      const res = await fetch(`${API_URL}/api/feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, content, website, device: deviceId(), page: window.location.pathname + window.location.search }),
+      });
+      if (!res.ok) {
+        const detail = await res.json().then((d) => (typeof d.detail === "string" ? d.detail : ""), () => "");
+        throw new Error(detail || `서버가 ${res.status} 오류를 돌려줬습니다.`);
+      }
+      setContent("");
+      setState({ status: "sent", message: "의견을 받았어요. 고맙습니다! 고친 내용은 개발 기록에 남길게요." });
+    } catch (err) {
+      // 실패하면 적은 내용은 그대로 두고 까닭만 알립니다.
+      const message = err instanceof TypeError ? "서버에 연결하지 못했어요." : err.message;
+      setState({ status: "error", message: `${message} 적은 내용은 그대로 있으니 잠시 뒤 다시 보내 주세요.` });
+    }
+  }
+
+  const sending = state.status === "sending";
   return (
-    <section className={`${card} flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between md:p-8`}>
+    <section className={`${card} flex flex-col gap-5 md:p-8`}>
       <div>
         <h2 className="text-[24px] font-black"><Phrases text="써 보고/불편한 점을 알려 주세요" /></h2>
         <p className="mt-2 text-[15px] text-[#A9A6D6]">받은 의견은 개발 기록에 남기고, 고친 내용을 함께 적습니다.</p>
       </div>
-      {/* 외부 설문은 제출 뒤 돌아올 길이 없어 새 탭으로 엽니다(↗ 표시로 예고) */}
-      {FEEDBACK_URL ? (
-        <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer"
-          className="inline-flex min-h-[48px] items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FF2E97] px-7 text-[17px] font-bold text-[#0A0B1E]">
-          의견 보내기 <span aria-hidden="true">↗</span><span className="sr-only">(새 창에서 열림)</span>
-        </a>
-      ) : (
-        <span className="text-[15px] text-[#A9A6D6]">의견 받는 창구를 준비하고 있어요.</span>
-      )}
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-[15px] font-bold">종류</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {FEEDBACK_KINDS.map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={kind === k}
+                onClick={() => setKind(k)}
+                className={`min-h-[44px] rounded-xl border text-[15px] font-bold ${
+                  kind === k ? "border-[#FF2E97] bg-[#FF2E97] text-[#0A0B1E]" : "border-[#2C2366] text-[#A9A6D6] hover:text-white"
+                }`}
+              >
+                {k}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <label className="flex flex-col gap-2">
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="text-[15px] font-bold">내용</span>
+            <span className="text-[13px] tabular-nums text-[#A9A6D6]">{content.length} / {FEEDBACK_MAX}</span>
+          </span>
+          <textarea
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            maxLength={FEEDBACK_MAX}
+            rows={4}
+            placeholder="예: 경로 결과에서 환승역이 잘 안 보여요."
+            className="rounded-xl border border-[#2C2366] bg-[#0A0B1E] px-4 py-3 text-[16px] leading-relaxed text-white placeholder:text-[#6B6799] focus:border-[#22E5FF] focus:outline-none"
+          />
+          <span className="text-[13px] text-[#A9A6D6]">이름, 연락처 같은 개인 정보는 적지 말아 주세요.</span>
+        </label>
+        {/* 자동 프로그램만 채우는 칸: 화면과 화면 낭독기에서 숨깁니다. */}
+        <input type="text" name="website" value={website} onChange={(e) => setWebsite(e.target.value)}
+          tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] h-px w-px opacity-0" />
+        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          <button type="submit" disabled={sending}
+            className="inline-flex min-h-[48px] items-center justify-center whitespace-nowrap rounded-full bg-[#FF2E97] px-7 text-[17px] font-bold text-[#0A0B1E] disabled:opacity-60">
+            {sending ? "보내는 중…" : "의견 보내기"}
+          </button>
+          <p role="status" aria-live="polite" className={`text-[15px] leading-relaxed ${state.status === "error" ? "text-[#FF7AB8]" : state.status === "sent" ? "text-[#39FFB0]" : "text-[#A9A6D6]"}`}>
+            {sending ? "서버가 잠들어 있으면 1분 정도 걸릴 수 있어요." : state.message}
+          </p>
+        </div>
+      </form>
     </section>
   );
 }
