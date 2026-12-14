@@ -235,16 +235,16 @@ def heatmap(line: str = Query("2호선", description="예: 2호선"), direction:
             "stations": [{"station_no": no, "name": name, "values": values} for (no, name), values in table.items()]}
 
 
-@app.get("/guide/search", tags=["안내 도우미"], summary="질문에 맞는 근거 자료 찾기")
+@app.get("/guide/search", tags=["AI 길잡이"], summary="질문에 맞는 근거 자료 찾기")
 def guide_docs(question: str = Query(..., min_length=1, max_length=100, description="예: 강남역 엘리베이터 위치"),
                station: str = Query("", description="질문에 역 이름이 없을 때 쓸 역. 예: 경로 찾기의 도착역")):
     """질문에서 역 이름과 궁금한 것(엘리베이터, 내리는 칸)을 골라 빠른하차정보·교통약자이용정보에서 그 역의 자료를 찾습니다.
-    안내 도우미가 답할 때 근거로 쓰는 자료이며, 자료를 찾지 못하면 docs가 빈 목록입니다."""
+    AI 길잡이가 답할 때 근거로 쓰는 자료이며, 자료를 찾지 못하면 docs가 빈 목록입니다."""
     with db() as conn:
         return guide_search(conn, question, station)
 
 
-@app.get("/guide/ask", tags=["안내 도우미"], summary="안내 도우미에게 묻기 (찾은 자료로만 답함)")
+@app.get("/guide/ask", tags=["AI 길잡이"], summary="AI 길잡이에게 묻기 (찾은 자료로만 답함)")
 def ask_guide(question: str = Query(..., min_length=1, max_length=100, description="예: 강남역 엘리베이터 위치"),
               station: str = Query("", description="질문에 역 이름이 없을 때 쓸 역. 예: 경로 찾기의 도착역")):
     """/guide/search로 찾은 자료만 AI에게 넘겨 짧게 답합니다. 자료가 없거나 자료로 답할 수 없으면 found: false입니다.
@@ -269,7 +269,7 @@ class RouteGuideRequest(BaseModel):
     mode: Literal["fast", "access"] = Field("fast", description="fast: 빨리 갈아타기 · access: 휠체어·유모차 (계단 없이 엘리베이터로)")
 
 
-@app.post("/guide/route", tags=["안내 도우미"], summary="경로 길잡이: 출발·환승·도착역 안내를 한 번에")
+@app.post("/guide/route", tags=["AI 길잡이"], summary="경로 길잡이: 출발·환승·도착역 안내를 한 번에")
 def route_guide(body: RouteGuideRequest):
     """고른 경로의 출발·환승·도착역마다 빠른하차정보·교통약자이용정보를 모아, 그 자료로만 역별 안내를 한 줄씩 만듭니다.
     안내 문장의 숫자(칸-문, 출입구 등)가 자료에 없으면 그 문장을 버리고 자료 원문(facts)만 돌려줍니다(dropped에 개수).
@@ -279,7 +279,7 @@ def route_guide(body: RouteGuideRequest):
         return guide_route(conn, legs, body.mode)
 
 
-@app.get("/guide/question", tags=["안내 도우미"], summary="직접 질문: 역 안내와 이용 규정 중 맞는 쪽에서 찾아 답함")
+@app.get("/guide/question", tags=["AI 길잡이"], summary="직접 질문: 역 안내와 이용 규정 중 맞는 쪽에서 찾아 답함")
 def ask_question(question: str = Query(..., min_length=1, max_length=100, description="예: 자전거 가지고 타도 돼?"),
                  station: str = Query("", description="질문에 역 이름이 없을 때 쓸 역. 예: 경로 찾기의 도착역")):
     """질문의 낱말로 역 안내(/guide/ask)와 이용 규정(/guide/terms) 중 한쪽을 골라 답합니다. topic에 고른 쪽이 들어갑니다.
@@ -293,7 +293,7 @@ def ask_question(question: str = Query(..., min_length=1, max_length=100, descri
         return {"topic": topic, **guide_ask(conn, question, station)}
 
 
-@app.get("/guide/terms", tags=["안내 도우미"], summary="이용 규정 묻기 (여객운송약관 조항으로만 답함)")
+@app.get("/guide/terms", tags=["AI 길잡이"], summary="이용 규정 묻기 (여객운송약관 조항으로만 답함)")
 def ask_terms_api(question: str = Query(..., min_length=1, max_length=100, description="예: 자전거 가지고 타도 돼?")):
     """여객운송약관(data/terms.txt)에서 AI가 약관 용어로 바꾼 질문(keywords)과 가장 많이 겹치는 조항 3개를 찾아, 그 조항만 AI에게 넘겨 답합니다.
     articles는 답의 근거 조항입니다. AI 답의 숫자나 조항 번호가 찾은 조항과 맞지 않으면 checked: false와 조항 원문을 돌려줍니다.
@@ -301,7 +301,7 @@ def ask_terms_api(question: str = Query(..., min_length=1, max_length=100, descr
     return ask_terms(question)
 
 
-@app.get("/guide/terms/info", tags=["안내 도우미"], summary="약관 파일 읽기 확인")
+@app.get("/guide/terms/info", tags=["AI 길잡이"], summary="약관 파일 읽기 확인")
 def terms_info_api():
     """data/terms.txt를 조항으로 잘 나눴는지 확인합니다. 조항 수, 처음·마지막 조항, 빠진 조항 번호를 돌려줍니다."""
     return terms_info()

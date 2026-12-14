@@ -78,7 +78,7 @@ function groupByDate(list) {
 export default function DevLog() {
   const groups = groupByDate(DEVLOG);
   // 처음에는 가장 최근 날짜의 기록(devlog.js 맨 위와 같은 날짜)을 모두 펼쳐 둡니다. 나머지는 제목만 보입니다.
-  const [open, setOpen] = useState(() => new Set(DEVLOG.filter((e) => e.date === DEVLOG[0].date).map((e) => e.title)));
+  const [open, setOpen] = useState(() => new Set());
   const allOpen = open.size === DEVLOG.length;
   const toggle = (title) =>
     setOpen((prev) => {

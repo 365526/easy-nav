@@ -666,7 +666,7 @@ function Holo({ t }) {
               <div className="flex items-center gap-3">
                 <GuideRobot face={aiTyped.length < ai.length ? "work" : "done"} className="w-[52px]" />
                 <div className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-[.05em]" style={{ color: C.cyan }}><span className="h-[6px] w-[6px]" style={{ background: C.pink }} />AI 안내 도우미</span>
+                  <span className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-[.05em]" style={{ color: C.cyan }}><span className="h-[6px] w-[6px]" style={{ background: C.pink }} />AI 길잡이</span>
                   <p className="mt-1 min-h-[42px] text-[14px] leading-snug" style={{ color: th.fg }}>{aiTyped}</p>
                 </div>
               </div>
