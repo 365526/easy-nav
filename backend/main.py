@@ -239,12 +239,12 @@ def heatmap(line: str = Query("2호선", description="예: 2호선"), direction:
 def guide_docs(question: str = Query(..., min_length=1, max_length=100, description="예: 강남역 엘리베이터 위치"),
                station: str = Query("", description="질문에 역 이름이 없을 때 쓸 역. 예: 경로 찾기의 도착역")):
     """질문에서 역 이름과 궁금한 것(엘리베이터, 내리는 칸)을 골라 빠른하차정보·교통약자이용정보에서 그 역의 자료를 찾습니다.
-    안내 도우미가 답할 때 근거로 쓰는 자료이며, 자료를 찾지 못하면 docs가 빈 목록입니다."""
+    AI 길잡이가 답할 때 근거로 쓰는 자료이며, 자료를 찾지 못하면 docs가 빈 목록입니다."""
     with db() as conn:
         return guide_search(conn, question, station)
 
 
-@app.get("/guide/ask", tags=["AI 길잡이"], summary="안내 도우미에게 묻기 (찾은 자료로만 답함)")
+@app.get("/guide/ask", tags=["AI 길잡이"], summary="AI 길잡이에게 묻기 (찾은 자료로만 답함)")
 def ask_guide(question: str = Query(..., min_length=1, max_length=100, description="예: 강남역 엘리베이터 위치"),
               station: str = Query("", description="질문에 역 이름이 없을 때 쓸 역. 예: 경로 찾기의 도착역")):
     """/guide/search로 찾은 자료만 AI에게 넘겨 짧게 답합니다. 자료가 없거나 자료로 답할 수 없으면 found: false입니다.
