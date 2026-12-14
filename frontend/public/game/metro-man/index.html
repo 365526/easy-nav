@@ -136,6 +136,10 @@ kbd{min-width:26px;text-align:center;padding:2px 7px;border:1px solid var(--line
 .board{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .bh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .bh b{font-size:16px;font-weight:900} .bh span{font-size:12px;color:var(--sub)}
+.btabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.btabs[hidden]{display:none}
+.btabs button{min-height:36px;border-radius:999px;border:1px solid var(--line);background:var(--bg2);color:var(--sub);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.btabs button[aria-pressed="true"]{border-color:var(--cyan);background:#22E5FF22;color:var(--fg)}
 .save{display:flex;gap:8px}
 .save input{flex:1;min-width:0;min-height:42px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--bg2);color:var(--fg);font:inherit;font-size:16px}
 .save input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
@@ -305,7 +309,8 @@ kbd{min-width:26px;text-align:center;padding:2px 7px;border:1px solid var(--line
     <div class="rhead"><div class="l"><p class="rtitle" id="overTitle">당신의 점수는?</p><div class="rscore"><span class="big" id="final">0</span><span class="rmeta" id="overMsg"></span></div></div><button class="share" id="shareBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>점수 공유하기</button></div>
     <p class="share-note" id="shareNote" aria-live="polite"></p>
     <div class="rgrid">
-      <div class="board"><div class="bh"><b>명예의 전당</b><span>점수가 높은 순</span></div>
+      <div class="board"><div class="bh"><b>명예의 전당</b><span>열차 빠르기별 · 점수가 높은 순</span></div>
+        <div class="btabs" id="boardTabs" role="group" aria-label="열차 빠르기별 순위표" hidden><button type="button" data-bd="easy" aria-pressed="false">느리게</button><button type="button" data-bd="normal" aria-pressed="false">보통</button><button type="button" data-bd="hard" aria-pressed="false">빠르게</button></div>
         <form class="save" id="saveForm" hidden><input id="nick" maxlength="12" autocomplete="nickname" placeholder="닉네임 (12자까지)" aria-label="닉네임"><button type="submit">기록 남기기</button></form>
         <p class="save-note" id="saveNote" aria-live="polite"></p>
         <ol id="board"></ol>
@@ -615,8 +620,9 @@ kbd{min-width:26px;text-align:center;padding:2px 7px;border:1px solid var(--line
     hud();
   }
 
-  // 랭킹 시즌 2 (2026-12 난이도 조정 뒤 새로 시작). 시즌 1 이름: 컬렉션 "scores", 최고 기록 "subway-maze-best", "subway-maze-best-lv" (지우지 않고 남겨 둠)
-  const RANK_COLL = "scores_s2", KEY_BEST = "subway-maze-best-s2", KEY_BEST_LV = "subway-maze-best-lv-s2";
+  // 랭킹 시즌 3 (2026-12 열차 빠르기별 순위표로 나누며 새로 시작). 서버 순위표는 RANK_COLL에 빠르기(diff)를 붙여 따로 모음
+  //  지난 이름(지우지 않고 남겨 둠): 시즌 1 "scores"·"subway-maze-best"·"subway-maze-best-lv", 시즌 2 "scores_s2"·"subway-maze-best-s2"·"subway-maze-best-lv-s2"
+  const RANK_COLL = "scores_s3", KEY_BEST = "subway-maze-best-s3", KEY_BEST_LV = "subway-maze-best-lv-s3";
   let best = 0, bestLv = 0; try { best = Number(localStorage.getItem(KEY_BEST) || 0); bestLv = Number(localStorage.getItem(KEY_BEST_LV) || 0); } catch (e) {}
   function hud() {
     $("score").textContent = st.score.toLocaleString("ko-KR"); $("level").textContent = st.level; $("best").textContent = Math.max(best, st.score).toLocaleString("ko-KR");
@@ -964,7 +970,14 @@ kbd{min-width:26px;text-align:center;padding:2px 7px;border:1px solid var(--line
   }
 
   // 순위표: 사람마다 문서 하나(RANK_COLL/<내 id>)에 최고 기록만 남김
-  let db = null, me = null, myBest = null;
+  let db = null, me = null;
+  const myBestBy = { easy: null, normal: null, hard: null };   // 빠르기별 순위표에 남은 내 최고 기록 (모르면 null)
+  let boardDiff = diff;                                       // 지금 보고 있는 순위표의 빠르기
+  const boardTabs = [...document.querySelectorAll("[data-bd]")];
+  function showBoardTabs() { $("boardTabs").hidden = !db || !me; boardTabs.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.bd === boardDiff))); }
+  // 탭을 누르면 그 빠르기의 순위표를 불러옴
+  boardTabs.forEach((b) => b.addEventListener("click", () => { boardDiff = b.dataset.bd; showBoardTabs(); openBoard(boardDiff); }));
+  function openBoard(d) { if (db === apiDb) loadApiBoard(d); else if (db && db.collection) watchBoard(d); }
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const DLBL = { easy: "느리게", normal: "보통", hard: "빠르게" };
   function renderBoard(rows) {
@@ -974,14 +987,16 @@ kbd{min-width:26px;text-align:center;padding:2px 7px;border:1px solid var(--line
   // 명예의 전당 제목 줄 오른쪽: 내 최고 기록 (기록이 없으면 숨김)
   function offerSave() {
     const form = $("saveForm"), note = $("saveNote");
-    if (db === apiDb && !boardUp) loadApiBoard();
+    boardDiff = diff; showBoardTabs();
+    if (db && me) openBoard(diff);
     if (!db || !me) {
       form.hidden = true;
       $("board").innerHTML = best > 0 ? `<li class="me"><span class="rk">★</span><span class="nm">이 기기의 내 최고 기록</span><span class="st">${best.toLocaleString("ko-KR")}</span><span class="tm"></span></li>` : "";
       note.textContent = db === false ? LOCAL ? "개발용 주소에서는 이 기기의 기록만 남아요." : "사이트에서는 이 기기의 기록만 보여요. 순위표는 서버가 연결되면 열려요." : ""; return;
     }
-    if (myBest !== null && st.score <= myBest) { form.hidden = true; note.textContent = `내 최고 기록은 ${myBest.toLocaleString("ko-KR")}점이에요.`; return; }
-    form.hidden = false; note.textContent = myBest === null ? "첫 기록이에요. 닉네임을 남겨 보세요." : `내 최고 기록(${myBest.toLocaleString("ko-KR")}점)을 넘었어요!`;
+    const myBest = myBestBy[diff], label = DLBL[diff];
+    if (myBest !== null && st.score <= myBest) { form.hidden = true; note.textContent = `'${label}' 내 최고 기록은 ${myBest.toLocaleString("ko-KR")}점이에요.`; return; }
+    form.hidden = false; note.textContent = myBest === null ? `'${label}' 첫 기록이에요. 닉네임을 남겨 보세요.` : `'${label}' 내 최고 기록(${myBest.toLocaleString("ko-KR")}점)을 넘었어요!`;
     try { const n = localStorage.getItem("subway-maze-nick") || ""; $("nick").value = nickProblem(n) ? "" : n; } catch (e) {}
   }
   // 닉네임 검사: 쓸 수 있는 글자만, 비속어·혐오 표현·운영자 사칭 금지
@@ -1012,8 +1027,8 @@ kbd{min-width:26px;text-align:center;padding:2px 7px;border:1px solid var(--line
     $("saveForm").hidden = true; $("saveNote").textContent = "저장하는 중…";
     try {
       const rec = { name, score: st.score, level: st.level, diff, at: Date.now() };
-      const r = await db.collection(RANK_COLL).doc(me).set(rec);
-      myBest = r && r.best ? r.best.score : rec.score;
+      const r = await db.collection(boardName(diff)).doc(me).set(rec);
+      const myBest = myBestBy[diff] = r && r.best ? r.best.score : rec.score;
       if (r && r.saved === false) { $("saveNote").textContent = `내 최고 기록(${myBest.toLocaleString("ko-KR")}점)이 더 높거나 같아서 그대로 두었어요.`; return; }
       $("saveNote").textContent = "명예의 전당에 남겼어요."; sfx.oneUp();
     } catch (err) {
@@ -1031,40 +1046,49 @@ kbd{min-width:26px;text-align:center;padding:2px 7px;border:1px solid var(--line
   const SCORE_API = "https://easy-nav-api.onrender.com/api";
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);   // 개발용 주소에서는 서버에 저장하지 않고 이 기기의 기록만 씀
   // 우리 서버의 순위표. 게임을 열자마자 한 번 불러 잠든 서버를 깨우고, 아직 못 받았으면 게임이 끝날 때 다시 부름
-  let boardUp = false, boardBusy = false;   // 순위표를 한 번이라도 받았는지, 지금 부르는 중인지
+  // 빠르기별 저장소 이름: 서버는 ?diff=로 나누고, Claude 아티팩트 저장소는 이름에 빠르기를 붙임(scores_s3_hard)
+  const boardName = (d) => (db === apiDb ? RANK_COLL : RANK_COLL + "_" + d);
+  let boardSeq = 0;   // 탭을 빨리 바꿔도 마지막으로 고른 순위표만 그림
   const boardMsg = (t) => { $("board").innerHTML = `<li><span></span><span class="nm" style="color:var(--sub);font-weight:400">${t}</span></li>`; };
-  function loadApiBoard() {
-    if (!boardUp) boardMsg("순위표를 불러오는 중이에요…");
-    if (boardBusy) return;
-    boardBusy = true;
-    fetch(SCORE_API + "/" + RANK_COLL + "?limit=10&me=" + encodeURIComponent(me)).then((r) => { if (!r.ok) throw new Error("load"); return r.json(); }).then((rows) => {
-      boardUp = true; const m = rows.find((r) => r.is_me); if (m && (myBest === null || m.score > myBest)) myBest = m.score;
-      renderBoard(rows.filter((r) => typeof r.score === "number" && r.name).map((r) => (nickProblem(String(r.name).slice(0, 12)) ? { ...r, name: "익명 승객" } : r)));
-    }).catch(() => { if (!boardUp) boardMsg("순위표를 불러오지 못했어요."); }).finally(() => { boardBusy = false; });
+  const cleanRows = (rows) => rows.filter((r) => typeof r.score === "number" && r.name).map((r) => (nickProblem(String(r.name).slice(0, 12)) ? { ...r, name: "익명 승객" } : r));
+  function loadApiBoard(d) {
+    const seq = ++boardSeq;
+    boardMsg("순위표를 불러오는 중이에요…");
+    fetch(SCORE_API + "/" + RANK_COLL + "?limit=10&diff=" + d + "&me=" + encodeURIComponent(me)).then((r) => { if (!r.ok) throw new Error("load"); return r.json(); }).then((rows) => {
+      const m = rows.find((r) => r.is_me); if (m && (myBestBy[d] === null || m.score > myBestBy[d])) myBestBy[d] = m.score;
+      if (seq === boardSeq) renderBoard(cleanRows(rows));
+    }).catch(() => { if (seq === boardSeq) boardMsg("순위표를 불러오지 못했어요."); });
+  }
+  // Claude 아티팩트 저장소: 빠르기별 저장소를 지켜보다가 바뀌면 다시 그림
+  let unwatch = null;
+  function watchBoard(d) {
+    if (typeof unwatch === "function") unwatch();
+    const seq = ++boardSeq;
+    unwatch = db.collection(boardName(d)).orderBy("score", "desc").limit(10).onSnapshot((snap) => {
+      if (seq !== boardSeq) return;
+      const rows = snap.docs.map((x) => ({ ...x.data(), id: x.id, is_me: x.id === me }));
+      renderBoard(cleanRows(rows).sort((a, b) => b.score - a.score).slice(0, 10));
+    }, () => {});
+    db.collection(boardName(d)).doc(me).get().then((mine) => { if (mine.exists) myBestBy[d] = mine.data().score; }).catch(() => {});
   }
   const apiDb = { collection: () => ({ doc: (id) => ({
     set: async (d) => {
       const r = await fetch(SCORE_API + "/" + RANK_COLL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, ...d }) }), j = await r.json().catch(() => null);
       if (!r.ok) { const e = new Error("save"); if (j && typeof j.detail === "string") e.say = j.detail; throw e; }
-      loadApiBoard(); return j;
+      loadApiBoard(d.diff); return j;
     },
   }) }) };
   (async () => {
     if (!window.claude || !window.claude.use) {
       if (!SCORE_API || LOCAL) { db = false; return; }
       try { me = localStorage.getItem("subway-maze-player") || ""; if (!me) { me = "p" + Math.random().toString(36).slice(2, 12); localStorage.setItem("subway-maze-player", me); } } catch (e) { me = "p" + Math.random().toString(36).slice(2, 12); }
-      db = apiDb; loadApiBoard(); return;
+      db = apiDb; loadApiBoard(diff); return;   // 게임을 열 때 한 번 불러 잠든 서버를 깨움
     }
     const [d, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
     if (!d || !user) { db = false; return; }
     me = await user.id(); db = d;
     if (!me) { db = false; return; }
-    db.collection(RANK_COLL).orderBy("score", "desc").limit(10).onSnapshot((snap) => {
-      const rows = snap.docs.map((x) => ({ ...x.data(), id: x.id, is_me: x.id === me })).filter((r) => typeof r.score === "number" && r.name)
-        .map((r) => (nickProblem(String(r.name).slice(0, 12)) ? { ...r, name: "익명 승객" } : r)).sort((a, b) => b.score - a.score).slice(0, 10);
-      renderBoard(rows);
-    }, () => {});
-    try { const mine = await db.collection(RANK_COLL).doc(me).get(); if (mine.exists) myBest = mine.data().score; } catch (e) {}
+    watchBoard(diff);
   })();
 
   // 조작: 키보드, 화면 터치(주인공 기준 방향), 화면 밀기

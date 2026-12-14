@@ -371,13 +371,24 @@ def send_feedback(body: FeedbackIn):
 
 
 # 게임 순위표: 저장소 이름(coll)은 게임 파일의 RANK_COLL과 같습니다. 사람(id)마다 최고 기록 한 줄만 남깁니다.
-CROSSY, METRO_MAN = "crossy_s2", "scores_s2"
+# METRO-MAN(시즌 3부터)은 난이도(diff)마다 순위표를 따로 둡니다. DB에는 coll을 "scores_s3_hard"처럼 난이도를 붙여 저장해,
+# 기본키 (coll, player_id)를 그대로 쓰면서 한 사람이 난이도마다 한 줄씩 가집니다. 난이도가 없는 순위표의 diff는 'all'입니다.
+CROSSY, METRO_MAN, METRO_MAN_S2 = "crossy_s2", "scores_s3", "scores_s2"   # scores_s2: 난이도를 섞어 쓰던 지난 시즌(그대로 둠)
+DIFFS = ("easy", "normal", "hard")
 SAVE_GAP_SECONDS = 5             # 같은 사람이 이 시간 안에 다시 저장하면 429
 
 
-def check_coll(coll):
-    if coll not in (CROSSY, METRO_MAN):
+def board_key(coll, diff):
+    """API의 순위표 이름과 난이도 → DB에 저장하는 coll. 난이도가 맞지 않으면 400"""
+    if coll not in (CROSSY, METRO_MAN, METRO_MAN_S2):
         raise HTTPException(404, "없는 순위표입니다.")
+    if coll == METRO_MAN:
+        if diff not in DIFFS:
+            raise HTTPException(400, "METRO-MAN 순위표는 난이도(diff)를 easy, normal, hard 중 하나로 골라 주세요.")
+        return f"{coll}_{diff}"
+    if diff != "all":
+        raise HTTPException(400, "이 순위표는 난이도를 나누지 않습니다. diff는 all만 됩니다.")
+    return coll
 
 
 def game_row(coll, row, me):
@@ -403,22 +414,26 @@ class GameScore(BaseModel):
 
 @app.get("/api/{coll}", tags=["게임 순위표"], summary="게임 순위표 보기")
 def game_board(coll: str, limit: int = Query(10, ge=1, le=100),
-               me: str = Query("", max_length=64, description="내 id. 보내면 내 줄의 is_me가 true")):
-    """점수가 높은 순으로 돌려줍니다. coll은 crossy_s2(CROSSY METRO), scores_s2(METRO-MAN)만 됩니다.
+               me: str = Query("", max_length=64, description="내 id. 보내면 내 줄의 is_me가 true"),
+               diff: str = Query("all", description="METRO-MAN(scores_s3)은 easy, normal, hard 중 하나. 다른 순위표는 all")):
+    """점수가 높은 순으로 돌려줍니다. coll은 crossy_s2(CROSSY METRO), scores_s3(METRO-MAN, 난이도별), scores_s2(지난 시즌)만 됩니다.
     CROSSY METRO는 지난 역 수가 같으면 더 빨리 간 사람이 위입니다."""
-    check_coll(coll)
+    key = board_key(coll, diff)
     with db() as conn:
         rows = conn.execute(
             "select * from game_scores where coll = %s order by score desc, seconds, updated_at limit %s",
-            (coll, limit)).fetchall()
+            (key, limit)).fetchall()
     return [game_row(coll, r, me) for r in rows]
 
 
 @app.post("/api/{coll}", tags=["게임 순위표"], summary="게임 기록 남기기 (최고 기록만)")
 def save_game_score(coll: str, body: GameScore):
     """예전 기록보다 좋을 때만 저장합니다. saved는 저장했는지, best는 저장된 내 최고 기록입니다.
+    METRO-MAN(scores_s3)은 body의 diff 난이도 순위표에 저장합니다(diff가 없으면 422).
     닉네임이 규칙에 맞지 않거나 단계에 비해 점수가 너무 높으면 400, 같은 사람이 짧은 시간에 다시 저장하면 429 오류입니다."""
-    check_coll(coll)
+    if coll == METRO_MAN and body.diff is None:
+        raise HTTPException(422, "기록에 빠진 값이 있어요.")
+    key = board_key(coll, body.diff if coll == METRO_MAN else "all")
     name = body.name.strip()
     problem = nick_problem(name)
     if problem:
@@ -436,7 +451,7 @@ def save_game_score(coll: str, body: GameScore):
     if too_good:
         raise HTTPException(400, "나올 수 없는 기록이에요.")
 
-    new = {"coll": coll, "id": body.id, "name": name, "score": score, "level": level, "diff": diff,
+    new = {"coll": key, "id": body.id, "name": name, "score": score, "level": level, "diff": diff,
            "seconds": seconds, "at": body.at, "gap": SAVE_GAP_SECONDS}
     better = "(excluded.score > g.score or (excluded.score = g.score and excluded.seconds < g.seconds))"
     with db() as conn:
